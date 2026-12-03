@@ -52,7 +52,171 @@ const EVENTS = {
       "2026-12-22": "Tuesday, December 22, 2026",
     },
   },
+  "fortune-at-midnight": {
+    name: "Fortune at Midnight",
+    date: "2026-12-31",
+    dateLabel: "Thursday, December 31, 2026",
+    successPath: "/fortune-at-midnight/thanks/",
+    cancelPath: "/fortune-at-midnight/",
+  },
+  "holiday-cocktail-class": {
+    name: "Holiday cocktail class",
+    date: "2026-12-20",
+    dateLabel: "Sunday, December 20, 2026",
+    successPath: "/war-room-wonderland/thanks/",
+    cancelPath: "/war-room-wonderland/",
+  },
 };
+
+/* Fortune at Midnight (NYE at Hotel St. Cloud).
+   Early bird $75 through Dec 25; last call $85 Dec 26-31.
+   Cutoff: Dec 26 00:00 America/Denver (MST, UTC-7) = 2026-12-26T07:00:00Z. */
+const FAM_EARLY_ENDS_MS = Date.parse("2026-12-26T07:00:00.000Z");
+const FAM_EARLY_LOOKUP = "hsc-fam-early";
+const FAM_LAST_LOOKUP = "hsc-fam-last-call";
+const FAM_PRICE_SEED = {
+  "hsc-fam-early": { cents: 7500, tier: "early" },
+  "hsc-fam-last-call": { cents: 8500, tier: "last-call" },
+};
+/* Online ticket cap. Same inventory as Cloudbeds room packages; staff lower
+   the remaining count manually as room packages come over. Editable in KV
+   (events:fam-cap) without a redeploy; default seeds at 70. */
+/** Christmas Lights nights closed to new checkout. Dec 22 sold out Nov 23, 2026 (heads over 40 with 2-and-under). */
+const LIGHTS_SOLD_OUT = ["2026-12-22"];
+
+const FAM_DEFAULT_CAP = 70;
+const FAM_MAX_PER_CHECKOUT = 10;
+
+/* Holiday cocktail class (War Room Wonderland), Dec 20 2026.
+   $60 ticket, 20% untaxed gratuity, 16 seats, 8 per order.
+   Cap is KV events:hcc-cap; default 16. Holds cover open Checkout sessions. */
+const HCC_TICKET_LOOKUP = "hsc-hcc-ticket";
+const HCC_GRAT_LOOKUP = "hsc-hcc-gratuity";
+const HCC_PRICE_SEED = {
+  "hsc-hcc-ticket": { cents: 6000, kind: "ticket", taxCode: "" },
+  "hsc-hcc-gratuity": { cents: 1200, kind: "gratuity", taxCode: "txcd_20030000" },
+};
+const HCC_DEFAULT_CAP = 16;
+const HCC_MAX_PER_CHECKOUT = 8;
+const HCC_HOLD_TTL_SEC = 30 * 60;
+
+function famLookup() {
+  return Date.now() < FAM_EARLY_ENDS_MS ? FAM_EARLY_LOOKUP : FAM_LAST_LOOKUP;
+}
+
+async function famCapConfig(env) {
+  let cfg = null;
+  try {
+    cfg = await env.PLANNER_DATA.get("events:fam-cap", { type: "json" });
+  } catch {
+    cfg = null;
+  }
+  if (!cfg || typeof cfg !== "object") cfg = {};
+  const onlineCap = Number.isFinite(Number(cfg.onlineCap)) ? Number(cfg.onlineCap) : FAM_DEFAULT_CAP;
+  const manualSold = Number.isFinite(Number(cfg.manualSold)) ? Number(cfg.manualSold) : 0;
+  return { onlineCap, manualSold, updatedAt: cfg.updatedAt || 0, by: cfg.by || "" };
+}
+
+async function famTicketsSold(env) {
+  const index = (await env.PLANNER_DATA.get("events:index", { type: "json" })) || [];
+  let sold = 0;
+  for (const id of index.slice(0, 500)) {
+    const row = await env.PLANNER_DATA.get("events:order:" + id, { type: "json" });
+    if (!row || row.event !== "fortune-at-midnight") continue;
+    if (!orderIsPaid(row)) continue;
+    sold += qty(row.adults) || qty(row.ticketCount) || 1;
+  }
+  return sold;
+}
+
+async function famRemaining(env) {
+  const cfg = await famCapConfig(env);
+  const sold = await famTicketsSold(env);
+  const left = Math.max(0, cfg.onlineCap - cfg.manualSold - sold);
+  return { ...cfg, sold, left, soldOut: left <= 0 };
+}
+
+async function hccCapConfig(env) {
+  let cfg = null;
+  try {
+    cfg = await env.PLANNER_DATA.get("events:hcc-cap", { type: "json" });
+  } catch {
+    cfg = null;
+  }
+  if (!cfg || typeof cfg !== "object") cfg = {};
+  const onlineCap = Number.isFinite(Number(cfg.onlineCap)) ? Number(cfg.onlineCap) : HCC_DEFAULT_CAP;
+  const manualSold = Number.isFinite(Number(cfg.manualSold)) ? Number(cfg.manualSold) : 0;
+  return { onlineCap, manualSold, updatedAt: cfg.updatedAt || 0, by: cfg.by || "" };
+}
+
+async function hccTicketsSold(env) {
+  const index = (await env.PLANNER_DATA.get("events:index", { type: "json" })) || [];
+  let sold = 0;
+  for (const id of index.slice(0, 500)) {
+    const row = await env.PLANNER_DATA.get("events:order:" + id, { type: "json" });
+    if (!row || row.event !== "holiday-cocktail-class") continue;
+    if (!orderIsPaid(row)) continue;
+    sold += qty(row.adults) || qty(row.ticketCount) || 1;
+  }
+  return sold;
+}
+
+async function hccHolds(env) {
+  let holds = 0;
+  try {
+    const index = (await env.PLANNER_DATA.get("events:hcc-hold-index", { type: "json" })) || [];
+    const keep = [];
+    const now = Date.now();
+    for (const id of index.slice(0, 200)) {
+      const row = await env.PLANNER_DATA.get("events:hcc-hold:" + id, { type: "json" });
+      if (!row) continue;
+      if (Number(row.exp || 0) < now) continue;
+      if (row.paid) continue;
+      holds += qty(row.tickets) || 0;
+      keep.push(id);
+    }
+    if (keep.length !== index.length) {
+      try { await env.PLANNER_DATA.put("events:hcc-hold-index", JSON.stringify(keep)); } catch {}
+    }
+  } catch {
+    holds = 0;
+  }
+  return holds;
+}
+
+async function hccRemaining(env) {
+  const cfg = await hccCapConfig(env);
+  const sold = await hccTicketsSold(env);
+  const held = await hccHolds(env);
+  const left = Math.max(0, cfg.onlineCap - cfg.manualSold - sold - held);
+  return { ...cfg, sold, held, left, soldOut: left <= 0 };
+}
+
+async function hccSaveHold(env, sessionId, tickets) {
+  const id = String(sessionId || "");
+  if (!id) return;
+  const row = { id, tickets: qty(tickets), exp: Date.now() + HCC_HOLD_TTL_SEC * 1000, paid: false };
+  await env.PLANNER_DATA.put("events:hcc-hold:" + id, JSON.stringify(row), { expirationTtl: HCC_HOLD_TTL_SEC + 60 });
+  let index = [];
+  try { index = (await env.PLANNER_DATA.get("events:hcc-hold-index", { type: "json" })) || []; } catch { index = []; }
+  if (!index.includes(id)) {
+    index.unshift(id);
+    if (index.length > 200) index = index.slice(0, 200);
+    await env.PLANNER_DATA.put("events:hcc-hold-index", JSON.stringify(index));
+  }
+}
+
+async function hccClearHold(env, sessionId) {
+  const id = String(sessionId || "");
+  if (!id) return;
+  try {
+    const row = await env.PLANNER_DATA.get("events:hcc-hold:" + id, { type: "json" });
+    if (row) {
+      row.paid = true;
+      await env.PLANNER_DATA.put("events:hcc-hold:" + id, JSON.stringify(row), { expirationTtl: 3600 });
+    }
+  } catch {}
+}
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -108,6 +272,67 @@ async function stripeGet(env, path, key) {
 async function priceIdForLookup(env, lookup, key) {
   const data = await stripeGet(env, "/prices?lookup_keys[]=" + encodeURIComponent(lookup) + "&active=true&limit=1", key);
   if (data.data && data.data[0] && data.data[0].id) return data.data[0].id;
+  // Fortune at Midnight: create the product + price once, idempotent by lookup_key.
+  const fam = FAM_PRICE_SEED[lookup];
+  if (fam) {
+    // Reuse the one FAM product if it already exists; only create it once.
+    // Product id is cached in KV so a failed lookup never orphans a product.
+    let productId = "";
+    try { productId = (await env.PLANNER_DATA.get("events:fam-product")) || ""; } catch { productId = ""; }
+    if (!productId) {
+      const product = await stripePost(env, "/products", {
+        name: "Fortune at Midnight — NYE at Hotel St. Cloud",
+        active: "true",
+        "metadata[event]": "fortune-at-midnight",
+      }, key);
+      if (!product.id) return "";
+      productId = product.id;
+      try { await env.PLANNER_DATA.put("events:fam-product", productId); } catch {}
+    }
+    const price = await stripePost(env, "/prices", {
+      product: productId,
+      currency: "usd",
+      unit_amount: String(fam.cents),
+      lookup_key: lookup,
+      tax_behavior: "exclusive",
+      "metadata[event]": "fortune-at-midnight",
+      "metadata[tier]": fam.tier,
+    }, key);
+    if (price.id) return price.id;
+  }
+  const hcc = HCC_PRICE_SEED[lookup];
+  if (hcc) {
+    const kvKey = "events:hcc-product-" + hcc.kind;
+    let productId = "";
+    try { productId = (await env.PLANNER_DATA.get(kvKey)) || ""; } catch { productId = ""; }
+    if (!productId) {
+      const productParams = {
+        name: hcc.kind === "gratuity"
+          ? "Gratuity, 20% · Holiday cocktail class"
+          : "Holiday cocktail class, Dec 20",
+        active: "true",
+        "metadata[event]": "holiday-cocktail-class",
+        "metadata[kind]": hcc.kind,
+      };
+      if (hcc.taxCode) productParams.tax_code = hcc.taxCode;
+      const product = await stripePost(env, "/products", productParams, key);
+      if (!product.id) return "";
+      productId = product.id;
+      try { await env.PLANNER_DATA.put(kvKey, productId); } catch {}
+    } else if (hcc.taxCode) {
+      try { await stripePost(env, "/products/" + productId, { tax_code: hcc.taxCode }, key); } catch {}
+    }
+    const price = await stripePost(env, "/prices", {
+      product: productId,
+      currency: "usd",
+      unit_amount: String(hcc.cents),
+      lookup_key: lookup,
+      tax_behavior: "exclusive",
+      "metadata[event]": "holiday-cocktail-class",
+      "metadata[kind]": hcc.kind,
+    }, key);
+    if (price.id) return price.id;
+  }
   return "";
 }
 
@@ -160,7 +385,7 @@ function qty(v) {
 function buildLineItems(event, body) {
   const items = [];
   if (event === "murder-mystery") {
-    const n = qty(body.adults || body.qty);
+    const n = qty(body.tickets || body.adults || body.qty);
     const lookup = murderLookup();
     if (n) items.push({ price: PRICES[lookup], quantity: n, lookup });
   } else if (event === "christmas-lights") {
@@ -170,6 +395,16 @@ function buildLineItems(event, body) {
     if (a) items.push({ price: PRICES["hsc-lights-adult"], quantity: a, lookup: "hsc-lights-adult" });
     if (c) items.push({ price: PRICES["hsc-lights-child"], quantity: c, lookup: "hsc-lights-child" });
     if (f) items.push({ price: PRICES["hsc-lights-family"], quantity: f, lookup: "hsc-lights-family" });
+  } else if (event === "fortune-at-midnight") {
+    const n = qty(body.tickets || body.adults || body.qty);
+    const lookup = famLookup();
+    if (n) items.push({ price: "", quantity: n, lookup });
+  } else if (event === "holiday-cocktail-class") {
+    const n = qty(body.tickets || body.adults || body.qty);
+    if (n) {
+      items.push({ price: "", quantity: n, lookup: HCC_TICKET_LOOKUP, kind: "ticket" });
+      items.push({ price: "", quantity: n, lookup: HCC_GRAT_LOOKUP, kind: "gratuity" });
+    }
   }
   return items;
 }
@@ -255,6 +490,9 @@ function orderFromSession(session, extra = {}) {
 
 function paidTicketCount(order) {
   if (order.event === "murder-mystery") return qty(order.adults) || 1;
+  if (order.event === "fortune-at-midnight" || order.event === "holiday-cocktail-class") {
+    return qty(order.adults) || qty(order.ticketCount) || 1;
+  }
   const n = qty(order.adults) + qty(order.children) + qty(order.family) * 4;
   return n || 1;
 }
@@ -362,6 +600,11 @@ function money(cents) {
 
 function ticketTypeLabel(order) {
   const t = order.ticketType || (order.ticketLookup === "hsc-mm-early" ? "early" : order.ticketLookup === "hsc-mm-regular" ? "regular" : "");
+  if (order.event === "fortune-at-midnight") {
+    if (order.ticketLookup === "hsc-fam-last-call" || order.ticketType === "last-call") return "Last call $85";
+    return "Early bird $75";
+  }
+  if (order.event === "holiday-cocktail-class") return "$60 plus 20% gratuity";
   if (t === "early") return "Early bird $99";
   if (t === "regular") return "After Oct 23 $114";
   return t || "Ticket";
@@ -387,6 +630,14 @@ function ticketLine(order) {
   if (order.event === "murder-mystery") {
     const n = order.adults || 0;
     return `${n} ticket${Number(n) === 1 ? "" : "s"} · ${ticketTypeLabel(order)}`;
+  }
+  if (order.event === "fortune-at-midnight") {
+    const n = order.adults || order.ticketCount || 0;
+    return `${n} ticket${Number(n) === 1 ? "" : "s"} · ${ticketTypeLabel(order)}`;
+  }
+  if (order.event === "holiday-cocktail-class") {
+    const n = order.adults || order.ticketCount || 0;
+    return `${n} seat${Number(n) === 1 ? "" : "s"} · ${ticketTypeLabel(order)}`;
   }
   return [
     `Adults ${order.adults || 0}`,
@@ -425,6 +676,92 @@ function guestConfirmHtml(order) {
   const name = order.name || "there";
   const lights = order.event === "christmas-lights";
   const mm = order.event === "murder-mystery";
+  const fam = order.event === "fortune-at-midnight";
+  const hcc = order.event === "holiday-cocktail-class";
+  if (hcc) {
+    const paidH = money(order.amount) + (order.tax ? " (includes " + money(order.tax) + " tax)" : "");
+    const nH = order.adults || order.ticketCount || 0;
+    const notesH = order.notes
+      ? `<p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:#2b323a"><strong>Notes we have:</strong> ${order.notes}</p>` : "";
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;background:#f4eee4">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4eee4;padding:24px 12px">
+    <tr><td align="center">
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#1f2b3f;border-collapse:collapse">
+        <tr><td style="padding:22px 24px 12px;text-align:center">
+          <img src="https://offers.hotelstcloud.com/assets/murder-mystery/hsc-horizontal-cream.png" alt="Hotel St. Cloud" width="180" style="display:block;margin:0 auto;max-width:180px;height:auto;border:0" />
+        </td></tr>
+        <tr><td style="padding:18px 24px 28px;text-align:center;color:#eadfc8;font-family:Georgia,'Times New Roman',serif">
+          <div style="font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#ba8032;margin-bottom:8px">You're in</div>
+          <div style="font-size:26px;line-height:1.2">Holiday cocktail class</div>
+          <div style="margin-top:8px;font-size:14px;font-family:Arial,sans-serif;letter-spacing:.04em">Sunday, December 20, 2026 · 3:00 PM · The War Room</div>
+        </td></tr>
+      </table>
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#fffdf8;border-collapse:collapse">
+        <tr><td style="padding:28px 28px 8px;font-family:Arial,Helvetica,sans-serif;color:#2b323a">
+          <p style="margin:0 0 16px;font-size:16px;line-height:1.55">Hi ${name},</p>
+          <p style="margin:0 0 16px;font-size:15px;line-height:1.55">Thank you for booking. We have your seats for the <strong>holiday cocktail class</strong> in The War Room at Hotel St. Cloud.</p>
+          <p style="margin:0 0 18px;font-size:15px;line-height:1.55">${nH} seat${Number(nH) === 1 ? "" : "s"} · $60 plus 20% gratuity<br>Paid ${paidH}.</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;border-collapse:collapse">
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e6dcc4;font-size:15px;color:#2b323a"><strong>3:00 PM</strong> &nbsp; Welcome cocktail</td></tr>
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e6dcc4;font-size:15px;color:#2b323a"><strong>About two hours</strong> &nbsp; Bar basics, mix your own, charcuterie</td></tr>
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e6dcc4;font-size:15px;color:#2b323a"><strong>To take home</strong> &nbsp; Recipes from the class</td></tr>
+          </table>
+          <p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:#2b323a"><strong>Guests must be 21 or older. Please bring a valid ID.</strong></p>
+          ${notesH}
+          <p style="margin:24px 0 6px;font-size:15px;line-height:1.55">We cannot wait to host you.</p>
+          <p style="margin:0 0 4px;font-size:15px;line-height:1.55"><strong>Team Hotel St. Cloud</strong></p>
+          <p style="margin:0 0 8px;font-size:13px;line-height:1.55;color:#5c6b73">631 Main Street, Cañon City<br>(719) 602-3469 · reservations@hotelstcloud.com</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
+  }
+  if (fam) {
+    const paidF = money(order.amount) + (order.tax ? " (includes " + money(order.tax) + " tax)" : "");
+    const nF = order.adults || order.ticketCount || 0;
+    const roomF = order.wantRoom === "yes"
+      ? `<p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:#2b323a">You asked about a room. Our reservations team will follow up.</p>` : "";
+    const notesF = order.notes
+      ? `<p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:#2b323a"><strong>Notes we have:</strong> ${order.notes}</p>` : "";
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;background:#f4eee4">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4eee4;padding:24px 12px">
+    <tr><td align="center">
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#1f2b3f;border-collapse:collapse">
+        <tr><td style="padding:22px 24px 12px;text-align:center">
+          <img src="https://offers.hotelstcloud.com/assets/murder-mystery/hsc-horizontal-cream.png" alt="Hotel St. Cloud" width="180" style="display:block;margin:0 auto;max-width:180px;height:auto;border:0" />
+        </td></tr>
+        <tr><td>
+          <img src="https://offers.hotelstcloud.com/fortune-at-midnight/img/share.jpg" alt="Fortune at Midnight" width="560" style="display:block;width:100%;max-width:560px;height:auto;border:0" />
+        </td></tr>
+        <tr><td style="padding:18px 24px 28px;text-align:center;color:#eadfc8;font-family:Georgia,'Times New Roman',serif">
+          <div style="font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#ba8032;margin-bottom:8px">You're in</div>
+          <div style="font-size:26px;line-height:1.2">Fortune at Midnight</div>
+          <div style="margin-top:8px;font-size:14px;font-family:Arial,sans-serif;letter-spacing:.04em">Thursday, December 31, 2026 · 7:00 PM to 12:30 AM</div>
+        </td></tr>
+      </table>
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#fffdf8;border-collapse:collapse">
+        <tr><td style="padding:28px 28px 8px;font-family:Arial,Helvetica,sans-serif;color:#2b323a">
+          <p style="margin:0 0 16px;font-size:16px;line-height:1.55">Hi ${name},</p>
+          <p style="margin:0 0 16px;font-size:15px;line-height:1.55">Thank you for booking. We have your tickets for <strong>Fortune at Midnight</strong>, our New Year's Eve celebration in the lobby of Hotel St. Cloud.</p>
+          <p style="margin:0 0 18px;font-size:15px;line-height:1.55">${nF} ticket${Number(nF) === 1 ? "" : "s"} · ${ticketTypeLabel(order)}<br>Paid ${paidF}.</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;border-collapse:collapse">
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e6dcc4;font-size:15px;color:#2b323a"><strong>7:00 PM</strong> &nbsp; Doors open · music and grazing stations</td></tr>
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e6dcc4;font-size:15px;color:#2b323a"><strong>Midnight</strong> &nbsp; Champagne toast as we welcome 2027</td></tr>
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e6dcc4;font-size:15px;color:#2b323a"><strong>12:30 AM</strong> &nbsp; Last call</td></tr>
+          </table>
+          <p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:#2b323a">A DJ, entertainment, charcuterie and desserts, and drink specials at the cash bar throughout the night. <strong>Guests must be 21 or older — please bring a valid ID.</strong></p>
+          ${roomF}
+          ${notesF}
+          <p style="margin:24px 0 6px;font-size:15px;line-height:1.55">We cannot wait to ring in the new year with you.</p>
+          <p style="margin:0 0 4px;font-size:15px;line-height:1.55"><strong>Team Hotel St. Cloud</strong></p>
+          <p style="margin:0 0 8px;font-size:13px;line-height:1.55;color:#5c6b73">631 Main Street, Cañon City<br>(719) 602-3469 · reservations@hotelstcloud.com</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
+  }
   const hero = lights
     ? "https://offers.hotelstcloud.com/assets/christmas-lights/hero.jpg"
     : "https://offers.hotelstcloud.com/assets/murder-mystery/hero.jpg";
@@ -574,16 +911,103 @@ async function findWaitlistByEmail(env, event, email) {
   return null;
 }
 
+function contestId() {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) return "lc_" + crypto.randomUUID();
+  return "lc_" + Date.now() + "_" + Math.random().toString(36).slice(2, 10);
+}
+
+function contestIp(request) {
+  return (
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-forwarded-for") ||
+    ""
+  )
+    .split(",")[0]
+    .trim()
+    .slice(0, 80);
+}
+
+async function loadContestIndex(env) {
+  try {
+    return (await env.PLANNER_DATA.get("events:lights-contest-index", { type: "json" })) || [];
+  } catch {
+    return [];
+  }
+}
+
+async function saveContest(env, row) {
+  await env.PLANNER_DATA.put("events:lights-contest:" + row.id, JSON.stringify(row));
+  let index = await loadContestIndex(env);
+  if (!index.includes(row.id)) {
+    index.unshift(row.id);
+    if (index.length > 2000) index = index.slice(0, 2000);
+    await env.PLANNER_DATA.put("events:lights-contest-index", JSON.stringify(index));
+  }
+}
+
+async function contestRateLimited(env, ip) {
+  if (!ip) return false;
+  const key = "events:lights-contest-rl:" + ip;
+  const n = Number((await env.PLANNER_DATA.get(key)) || 0);
+  if (n >= 8) return true;
+  await env.PLANNER_DATA.put(key, String(n + 1), { expirationTtl: 3600 });
+  return false;
+}
+
+async function notifyLightsContest(env, row) {
+  const esc = (s) =>
+    String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  const html = `<p>New house for the Christmas lights route.</p>
+<p><b>${esc(row.name)}</b><br>
+${esc(row.phone)} · ${esc(row.email)}<br>
+${esc(row.address)}</p>
+${row.display ? "<p>Display: " + esc(row.display) + "</p>" : ""}
+<p>Do not post this address publicly.</p>`;
+  return sendHotelMail(env, {
+    to: [DESK, HOSPITALITY],
+    subject: "Lights contest house: " + row.name,
+    html,
+  });
+}
+
 export async function handleEventCheckout(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
 
   if (path === "/api/events/availability" && request.method === "GET") {
     const event = url.searchParams.get("event") || "";
+    if (event === "fortune-at-midnight") {
+      const rem = await famRemaining(env);
+      return json({ event, cap: rem.onlineCap, manualSold: rem.manualSold, sold: rem.sold, left: rem.left, soldOut: rem.soldOut });
+    }
+    if (event === "holiday-cocktail-class") {
+      const rem = await hccRemaining(env);
+      return json({ event, cap: rem.onlineCap, manualSold: rem.manualSold, sold: rem.sold, held: rem.held, left: rem.left, soldOut: rem.soldOut });
+    }
     if (event !== "murder-mystery") return json({ error: "Unknown event" }, 400);
     const sold = await murderTicketsSold(env);
     const left = Math.max(0, MM_CAP - sold);
     return json({ event, cap: MM_CAP, sold, left, soldOut: left <= 0 });
+  }
+
+  // Staff: adjust Fortune at Midnight remaining cap as room packages come over.
+  if (path === "/api/events/fam-cap" && (request.method === "PUT" || request.method === "POST")) {
+    if (!ordersAuthed(request, env)) return json({ error: "Not authorized" }, 401);
+    let body;
+    try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400); }
+    const cur = await famCapConfig(env);
+    const next = {
+      onlineCap: Number.isFinite(Number(body.onlineCap)) ? Math.max(0, Math.round(Number(body.onlineCap))) : cur.onlineCap,
+      manualSold: Number.isFinite(Number(body.manualSold)) ? Math.max(0, Math.round(Number(body.manualSold))) : cur.manualSold,
+      updatedAt: Date.now(),
+      by: String(body.by || "").slice(0, 80),
+    };
+    await env.PLANNER_DATA.put("events:fam-cap", JSON.stringify(next));
+    const rem = await famRemaining(env);
+    return json({ ok: true, cap: rem.onlineCap, manualSold: rem.manualSold, sold: rem.sold, left: rem.left, soldOut: rem.soldOut });
   }
 
   if (path === "/api/events/waitlist" && request.method === "POST") {
@@ -641,6 +1065,47 @@ export async function handleEventCheckout(request, env) {
     return json({ waitlist: rows });
   }
 
+  if (path === "/api/events/lights-contest" && request.method === "POST") {
+    if (await contestRateLimited(env, contestIp(request))) {
+      return json({ ok: false, error: "Too many sign-ups from this network. Call (719) 602-3469." }, 429);
+    }
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: "Invalid JSON" }, 400);
+    }
+    const name = String(body.name || "").trim().slice(0, 120);
+    const email = normalizeEmail(body.email).slice(0, 180);
+    const phone = String(body.phone || "").trim().slice(0, 40);
+    const address = String(body.address || "").trim().slice(0, 240);
+    const display = String(body.display || "").trim().slice(0, 500);
+    const agree = body.agree === true || body.agree === "true" || body.agree === "on";
+    if (!name || !email || !email.includes("@") || !phone || !address || !agree) {
+      return json({ ok: false, error: "Name, email, phone, address, and agreement are required." }, 400);
+    }
+    const now = Date.now();
+    const row = {
+      id: contestId(),
+      kind: "lights-contest",
+      event: "christmas-lights-contest",
+      name,
+      email,
+      phone,
+      address,
+      display,
+      agree: true,
+      created: now,
+      createdIso: new Date(now).toISOString(),
+      ip: contestIp(request),
+    };
+    await saveContest(env, row);
+    try {
+      await notifyLightsContest(env, row);
+    } catch (_) {}
+    return json({ ok: true, id: row.id });
+  }
+
   if (!env.STRIPE_SECRET_KEY) {
     return json({ error: "Stripe is not configured on this Worker yet." }, 503);
   }
@@ -680,8 +1145,37 @@ export async function handleEventCheckout(request, env) {
     let salmon = 0;
     let veg = 0;
     let ticketLookup = "";
+    if (event === "fortune-at-midnight") {
+      const tickets = qty(body.tickets || body.adults || body.qty);
+      if (tickets > FAM_MAX_PER_CHECKOUT) {
+        return json({ error: "Ten tickets is the most in one checkout. Call (719) 602-3469 for a larger group." }, 400);
+      }
+      const rem = await famRemaining(env);
+      if (rem.soldOut) {
+        return json({ error: "Fortune at Midnight is sold out. Call (719) 602-3469 to check for openings." }, 409);
+      }
+      if (tickets > rem.left) {
+        return json({ error: "Only " + rem.left + " ticket" + (rem.left === 1 ? "" : "s") + " left for Fortune at Midnight." }, 409);
+      }
+      ticketLookup = items[0] ? items[0].lookup : famLookup();
+    }
+    if (event === "holiday-cocktail-class") {
+      const tickets = qty(body.tickets || body.adults || body.qty);
+      if (tickets < 1) return json({ error: "Add at least one seat." }, 400);
+      if (tickets > HCC_MAX_PER_CHECKOUT) {
+        return json({ error: "Eight seats is the most in one checkout. Call (719) 602-3469 for a larger group." }, 400);
+      }
+      const rem = await hccRemaining(env);
+      if (rem.soldOut) {
+        return json({ error: "This class is full. Call (719) 602-3469 to check for openings." }, 409);
+      }
+      if (tickets > rem.left) {
+        return json({ error: "Only " + rem.left + " seat" + (rem.left === 1 ? "" : "s") + " " + (rem.left === 1 ? "is" : "are") + " left." }, 409);
+      }
+      ticketLookup = HCC_TICKET_LOOKUP;
+    }
     if (event === "murder-mystery") {
-      const tickets = qty(body.adults || body.qty);
+      const tickets = qty(body.tickets || body.adults || body.qty);
       if (tickets > 8) return json({ error: "Eight tickets is the most in one checkout. Call us for a larger table." }, 400);
       tenderloin = qty(body.entreeTenderloin);
       piccata = qty(body.entreePiccata);
@@ -718,6 +1212,11 @@ export async function handleEventCheckout(request, env) {
     const ev = EVENTS[event];
     let eventDate = String(body.eventDate || ev.date || "").trim();
     if (event === "christmas-lights") {
+      const rawDate = String(body.eventDate || "").trim();
+      const iso = rawDate.slice(0, 10);
+      if (LIGHTS_SOLD_OUT.includes(iso) || /december\s*22/i.test(rawDate)) {
+        return json({ error: "Tuesday, December 22 is sold out. Thursday, December 10 still has seats. Call (719) 602-3469 if you already have tickets." }, 409);
+      }
       const label = ev.dates && ev.dates[eventDate];
       if (!label) {
         return json({ error: "Please pick Thursday, December 10 or Tuesday, December 22." }, 400);
@@ -740,7 +1239,7 @@ export async function handleEventCheckout(request, env) {
       "metadata[name]": name,
       "metadata[email]": email,
       "metadata[phone]": phone,
-      "metadata[adults]": String(qty(body.adults || body.qty)),
+      "metadata[adults]": String(qty(body.tickets || body.adults || body.qty)),
       "metadata[children]": String(qty(body.children)),
       "metadata[family]": String(qty(body.family)),
       "metadata[under3]": String(qty(body.under3)),
@@ -757,6 +1256,14 @@ export async function handleEventCheckout(request, env) {
       // Lights bus tickets: CPA 4 Nov 2026, no sales tax. Mystery still exclusive + CO tax.
       "automatic_tax[enabled]": event === "christmas-lights" ? "false" : "true",
     };
+    if (event === "holiday-cocktail-class") {
+      params["metadata[ticketType]"] = "class";
+      params["custom_text[submit][message]"] = "Guests must be 21 or older. Please bring an ID.";
+      params["payment_intent_data[description]"] = "Holiday cocktail class, Dec 20. Guests must be 21 or older. Please bring an ID.";
+      const label = ev.dateLabel || eventDate || "Sunday, December 20, 2026";
+      eventDate = label;
+      params["metadata[eventDate]"] = label;
+    }
     items.forEach((it, i) => {
       params[`line_items[${i}][price]`] = it.price;
       params[`line_items[${i}][quantity]`] = String(it.quantity);
@@ -768,6 +1275,9 @@ export async function handleEventCheckout(request, env) {
     const session = await stripePost(env, "/checkout/sessions", params, key);
     if (!session.id || !session.url) {
       return json({ error: session.error?.message || "Could not start checkout." }, 400);
+    }
+    if (event === "holiday-cocktail-class") {
+      try { await hccSaveHold(env, session.id, qty(body.tickets || body.adults || body.qty)); } catch {}
     }
     return json({ url: session.url, id: session.id });
   }
@@ -784,6 +1294,9 @@ export async function handleEventCheckout(request, env) {
     const order = orderFromSession(session, existing || {});
     await attachStripeFees(env, order);
     await saveOrder(env, order);
+    if (order.event === "holiday-cocktail-class") {
+      try { await hccClearHold(env, session.id); } catch {}
+    }
     await notifyOrder(env, order);
     return json({ ok: true, order: { eventName: order.eventName, name: order.name, email: order.email, amount: order.amount, stripeFee: order.stripeFee, net: order.net } });
   }
@@ -795,6 +1308,13 @@ export async function handleEventCheckout(request, env) {
       event = JSON.parse(raw);
     } catch {
       return json({ error: "bad json" }, 400);
+    }
+    if (event.type === "checkout.session.completed" || event.type === "charge.refunded") {
+      try {
+        const { handleGiftCardStripeEvent } = await import("./gift-cards.js");
+        const handled = await handleGiftCardStripeEvent(env, event);
+        if (handled) return json({ received: true, giftCard: true });
+      } catch (_) { /* fall through to event tickets */ }
     }
     if (event.type === "checkout.session.completed") {
       const session = event.data?.object;
@@ -811,6 +1331,9 @@ export async function handleEventCheckout(request, env) {
         }
         await attachStripeFees(env, order);
         await saveOrder(env, order);
+        if (order.event === "holiday-cocktail-class") {
+          try { await hccClearHold(env, session.id); } catch {}
+        }
         await notifyOrder(env, order);
       }
     }
