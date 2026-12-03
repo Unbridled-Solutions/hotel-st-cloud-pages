@@ -66,6 +66,18 @@ const EVENTS = {
     successPath: "/war-room-wonderland/thanks/",
     cancelPath: "/war-room-wonderland/",
   },
+  "vintage-1887": {
+    name: "Vintage 1887 wine tasting",
+    date: "",
+    successPath: "/vintage-1887/thanks/",
+    cancelPath: "/vintage-1887/",
+    dates: {
+      "2027-01-14": { theme: "Colorado Uncorked", label: "Thursday, January 14, 2027" },
+      "2027-02-11": { theme: "Old World, New World", label: "Thursday, February 11, 2027" },
+      "2027-03-11": { theme: "Blind tasting", label: "Thursday, March 11, 2027" },
+      "2027-04-08": { theme: "Spring whites and rosé", label: "Thursday, April 8, 2027" },
+    },
+  },
 };
 
 /* Fortune at Midnight (NYE at Hotel St. Cloud).
@@ -99,6 +111,51 @@ const HCC_PRICE_SEED = {
 const HCC_DEFAULT_CAP = 16;
 const HCC_MAX_PER_CHECKOUT = 8;
 const HCC_HOLD_TTL_SEC = 30 * 60;
+
+/* Vintage 1887 wine tasting, second Thursdays 6–8 PM in the 1887 dining room.
+   $65 ticket, 20% untaxed gratuity, 24 seats per date, 8 per order.
+   Sales stop at 2 PM America/Denver on the tasting day.
+   Cap is KV events:v1887-cap; default 24 per night. Holds cover open Checkout sessions. */
+const V1887_TICKET_LOOKUP = "hsc-v1887-ticket";
+const V1887_GRAT_LOOKUP = "hsc-v1887-gratuity";
+const V1887_PRICE_SEED = {
+  "hsc-v1887-ticket": { cents: 6500, kind: "ticket", taxCode: "" },
+  "hsc-v1887-gratuity": { cents: 1300, kind: "gratuity", taxCode: "txcd_20030000" },
+};
+const V1887_DEFAULT_CAP = 24;
+const V1887_MAX_PER_CHECKOUT = 8;
+const V1887_HOLD_TTL_SEC = 30 * 60;
+const V1887_MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+function v1887Night(iso) {
+  const row = EVENTS["vintage-1887"] && EVENTS["vintage-1887"].dates && EVENTS["vintage-1887"].dates[iso];
+  return row || null;
+}
+
+function v1887CutoffPassed(iso) {
+  // 2 PM America/Denver on the tasting day. MST UTC-7 / MDT UTC-6.
+  const parts = String(iso || "").split("-").map(Number);
+  if (parts.length !== 3 || !parts[0]) return true;
+  const probe = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], 19, 0, 0)); // 12:00 UTC-7
+  const denver = new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", timeZoneName: "shortOffset" }).formatToParts(probe);
+  const tz = (denver.find((x) => x.type === "timeZoneName") || {}).value || "GMT-7";
+  const m = tz.match(/GMT([+-]\d+)/);
+  const offsetH = m ? Number(m[1]) : -7;
+  const cutoff = Date.UTC(parts[0], parts[1] - 1, parts[2], 14 - offsetH, 0, 0);
+  return Date.now() >= cutoff;
+}
+
+function v1887NightLabel(iso) {
+  const n = v1887Night(iso);
+  if (!n) return "";
+  return n.label + ": " + n.theme;
+}
+
+function v1887MonthDay(iso) {
+  const parts = String(iso || "").split("-").map(Number);
+  if (parts.length !== 3 || !parts[1]) return iso;
+  return V1887_MONTHS[parts[1] - 1] + " " + parts[2];
+}
 
 function famLookup() {
   return Date.now() < FAM_EARLY_ENDS_MS ? FAM_EARLY_LOOKUP : FAM_LAST_LOOKUP;
@@ -218,6 +275,102 @@ async function hccClearHold(env, sessionId) {
   } catch {}
 }
 
+async function v1887CapConfig(env) {
+  let cfg = null;
+  try {
+    cfg = await env.PLANNER_DATA.get("events:v1887-cap", { type: "json" });
+  } catch {
+    cfg = null;
+  }
+  if (!cfg || typeof cfg !== "object") cfg = {};
+  const onlineCap = Number.isFinite(Number(cfg.onlineCap)) ? Number(cfg.onlineCap) : V1887_DEFAULT_CAP;
+  const manualSold = (cfg.manualSold && typeof cfg.manualSold === "object") ? cfg.manualSold : {};
+  return { onlineCap, manualSold, updatedAt: cfg.updatedAt || 0, by: cfg.by || "" };
+}
+
+function v1887OrderIso(row) {
+  const raw = String(row.eventDateIso || row.eventDate || "").trim();
+  const iso = raw.slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso) && v1887Night(iso)) return iso;
+  for (const [k, v] of Object.entries((EVENTS["vintage-1887"] && EVENTS["vintage-1887"].dates) || {})) {
+    if (raw.indexOf(k) >= 0) return k;
+    if (v && raw.indexOf(v.theme) >= 0) return k;
+  }
+  return "";
+}
+
+async function v1887TicketsSold(env, iso) {
+  const index = (await env.PLANNER_DATA.get("events:index", { type: "json" })) || [];
+  let sold = 0;
+  for (const id of index.slice(0, 500)) {
+    const row = await env.PLANNER_DATA.get("events:order:" + id, { type: "json" });
+    if (!row || row.event !== "vintage-1887") continue;
+    if (!orderIsPaid(row)) continue;
+    if (iso && v1887OrderIso(row) !== iso) continue;
+    sold += qty(row.adults) || qty(row.ticketCount) || 1;
+  }
+  return sold;
+}
+
+async function v1887Holds(env, iso) {
+  let holds = 0;
+  try {
+    const index = (await env.PLANNER_DATA.get("events:v1887-hold-index", { type: "json" })) || [];
+    const keep = [];
+    const now = Date.now();
+    for (const id of index.slice(0, 200)) {
+      const row = await env.PLANNER_DATA.get("events:v1887-hold:" + id, { type: "json" });
+      if (!row) continue;
+      if (Number(row.exp || 0) < now) continue;
+      if (row.paid) continue;
+      if (iso && row.eventDate !== iso) continue;
+      holds += qty(row.tickets) || 0;
+      keep.push(id);
+    }
+    if (keep.length !== index.length) {
+      try { await env.PLANNER_DATA.put("events:v1887-hold-index", JSON.stringify(keep)); } catch {}
+    }
+  } catch {
+    holds = 0;
+  }
+  return holds;
+}
+
+async function v1887Remaining(env, iso) {
+  const cfg = await v1887CapConfig(env);
+  const sold = await v1887TicketsSold(env, iso);
+  const held = await v1887Holds(env, iso);
+  const manual = Number.isFinite(Number(cfg.manualSold[iso])) ? Number(cfg.manualSold[iso]) : 0;
+  const left = Math.max(0, cfg.onlineCap - manual - sold - held);
+  return { ...cfg, sold, held, manual, left, soldOut: left <= 0, eventDate: iso };
+}
+
+async function v1887SaveHold(env, sessionId, tickets, iso) {
+  const id = String(sessionId || "");
+  if (!id) return;
+  const row = { id, tickets: qty(tickets), eventDate: iso, exp: Date.now() + V1887_HOLD_TTL_SEC * 1000, paid: false };
+  await env.PLANNER_DATA.put("events:v1887-hold:" + id, JSON.stringify(row), { expirationTtl: V1887_HOLD_TTL_SEC + 60 });
+  let index = [];
+  try { index = (await env.PLANNER_DATA.get("events:v1887-hold-index", { type: "json" })) || []; } catch { index = []; }
+  if (!index.includes(id)) {
+    index.unshift(id);
+    if (index.length > 200) index = index.slice(0, 200);
+    await env.PLANNER_DATA.put("events:v1887-hold-index", JSON.stringify(index));
+  }
+}
+
+async function v1887ClearHold(env, sessionId) {
+  const id = String(sessionId || "");
+  if (!id) return;
+  try {
+    const row = await env.PLANNER_DATA.get("events:v1887-hold:" + id, { type: "json" });
+    if (row) {
+      row.paid = true;
+      await env.PLANNER_DATA.put("events:v1887-hold:" + id, JSON.stringify(row), { expirationTtl: 3600 });
+    }
+  } catch {}
+}
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -333,6 +486,39 @@ async function priceIdForLookup(env, lookup, key) {
     }, key);
     if (price.id) return price.id;
   }
+  const v1887 = V1887_PRICE_SEED[lookup];
+  if (v1887) {
+    const kvKey = "events:v1887-product-" + v1887.kind;
+    let productId = "";
+    try { productId = (await env.PLANNER_DATA.get(kvKey)) || ""; } catch { productId = ""; }
+    if (!productId) {
+      const productParams = {
+        name: v1887.kind === "gratuity"
+          ? "Gratuity, 20% · Vintage 1887 wine tasting"
+          : "Vintage 1887 wine tasting",
+        active: "true",
+        "metadata[event]": "vintage-1887",
+        "metadata[kind]": v1887.kind,
+      };
+      if (v1887.taxCode) productParams.tax_code = v1887.taxCode;
+      const product = await stripePost(env, "/products", productParams, key);
+      if (!product.id) return "";
+      productId = product.id;
+      try { await env.PLANNER_DATA.put(kvKey, productId); } catch {}
+    } else if (v1887.taxCode) {
+      try { await stripePost(env, "/products/" + productId, { tax_code: v1887.taxCode }, key); } catch {}
+    }
+    const price = await stripePost(env, "/prices", {
+      product: productId,
+      currency: "usd",
+      unit_amount: String(v1887.cents),
+      lookup_key: lookup,
+      tax_behavior: "exclusive",
+      "metadata[event]": "vintage-1887",
+      "metadata[kind]": v1887.kind,
+    }, key);
+    if (price.id) return price.id;
+  }
   return "";
 }
 
@@ -405,6 +591,12 @@ function buildLineItems(event, body) {
       items.push({ price: "", quantity: n, lookup: HCC_TICKET_LOOKUP, kind: "ticket" });
       items.push({ price: "", quantity: n, lookup: HCC_GRAT_LOOKUP, kind: "gratuity" });
     }
+  } else if (event === "vintage-1887") {
+    const n = qty(body.tickets || body.adults || body.qty);
+    if (n) {
+      items.push({ price: "", quantity: n, lookup: V1887_TICKET_LOOKUP, kind: "ticket" });
+      items.push({ price: "", quantity: n, lookup: V1887_GRAT_LOOKUP, kind: "gratuity" });
+    }
   }
   return items;
 }
@@ -441,6 +633,8 @@ function orderFromSession(session, extra = {}) {
     event: meta.event || extra.event || "",
     eventName: meta.eventName || extra.eventName || "",
     eventDate: meta.eventDate || extra.eventDate || "",
+    eventDateIso: meta.eventDateIso || extra.eventDateIso || "",
+    theme: meta.theme || extra.theme || "",
     name: meta.name || customer.name || "",
     email: session.customer_email || customer.email || meta.email || "",
     phone: meta.phone || customer.phone || "",
@@ -490,7 +684,7 @@ function orderFromSession(session, extra = {}) {
 
 function paidTicketCount(order) {
   if (order.event === "murder-mystery") return qty(order.adults) || 1;
-  if (order.event === "fortune-at-midnight" || order.event === "holiday-cocktail-class") {
+  if (order.event === "fortune-at-midnight" || order.event === "holiday-cocktail-class" || order.event === "vintage-1887") {
     return qty(order.adults) || qty(order.ticketCount) || 1;
   }
   const n = qty(order.adults) + qty(order.children) + qty(order.family) * 4;
@@ -605,6 +799,7 @@ function ticketTypeLabel(order) {
     return "Early bird $75";
   }
   if (order.event === "holiday-cocktail-class") return "$60 plus 20% gratuity";
+  if (order.event === "vintage-1887") return "$65 plus 20% gratuity";
   if (t === "early") return "Early bird $99";
   if (t === "regular") return "After Oct 23 $114";
   return t || "Ticket";
@@ -636,6 +831,10 @@ function ticketLine(order) {
     return `${n} ticket${Number(n) === 1 ? "" : "s"} · ${ticketTypeLabel(order)}`;
   }
   if (order.event === "holiday-cocktail-class") {
+    const n = order.adults || order.ticketCount || 0;
+    return `${n} seat${Number(n) === 1 ? "" : "s"} · ${ticketTypeLabel(order)}`;
+  }
+  if (order.event === "vintage-1887") {
     const n = order.adults || order.ticketCount || 0;
     return `${n} seat${Number(n) === 1 ? "" : "s"} · ${ticketTypeLabel(order)}`;
   }
@@ -708,6 +907,46 @@ function guestConfirmHtml(order) {
           </table>
           <p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:#2b323a"><strong>Guests must be 21 or older. Please bring a valid ID.</strong></p>
           ${notesH}
+          <p style="margin:24px 0 6px;font-size:15px;line-height:1.55">We cannot wait to host you.</p>
+          <p style="margin:0 0 4px;font-size:15px;line-height:1.55"><strong>Team Hotel St. Cloud</strong></p>
+          <p style="margin:0 0 8px;font-size:13px;line-height:1.55;color:#5c6b73">631 Main Street, Cañon City<br>(719) 602-3469 · reservations@hotelstcloud.com</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
+  }
+  if (order.event === "vintage-1887") {
+    const paidV = money(order.amount) + (order.tax ? " (includes " + money(order.tax) + " tax)" : "");
+    const nV = order.adults || order.ticketCount || 0;
+    const nightV = order.eventDate || "your tasting night";
+    const notesV = order.notes
+      ? `<p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:#2b323a"><strong>Notes we have:</strong> ${order.notes}</p>` : "";
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;background:#f4eee4">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4eee4;padding:24px 12px">
+    <tr><td align="center">
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#191d23;border-collapse:collapse">
+        <tr><td style="padding:22px 24px 12px;text-align:center">
+          <img src="https://offers.hotelstcloud.com/assets/murder-mystery/hsc-horizontal-cream.png" alt="Hotel St. Cloud" width="180" style="display:block;margin:0 auto;max-width:180px;height:auto;border:0" />
+        </td></tr>
+        <tr><td style="padding:18px 24px 28px;text-align:center;color:#fff8dd;font-family:Georgia,'Times New Roman',serif">
+          <div style="font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#b79f36;margin-bottom:8px">You're in</div>
+          <div style="font-size:26px;line-height:1.2">Vintage 1887</div>
+          <div style="margin-top:8px;font-size:14px;font-family:Arial,sans-serif;letter-spacing:.04em">${nightV} · 6:00 to 8:00 PM · 1887 Historic Eatery</div>
+        </td></tr>
+      </table>
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#fffdf8;border-collapse:collapse">
+        <tr><td style="padding:28px 28px 8px;font-family:Arial,Helvetica,sans-serif;color:#2b323a">
+          <p style="margin:0 0 16px;font-size:16px;line-height:1.55">Hi ${name},</p>
+          <p style="margin:0 0 16px;font-size:15px;line-height:1.55">Thank you for booking. We have your seats for <strong>Vintage 1887</strong>, our monthly wine tasting in the 1887 dining room at Hotel St. Cloud.</p>
+          <p style="margin:0 0 18px;font-size:15px;line-height:1.55">${nV} seat${Number(nV) === 1 ? "" : "s"} · $65 plus 20% gratuity<br>Paid ${paidV}.</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;border-collapse:collapse">
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e6dcc4;font-size:15px;color:#2b323a"><strong>6:00 PM</strong> &nbsp; Doors · five pours, light to bold</td></tr>
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e6dcc4;font-size:15px;color:#2b323a"><strong>Through 8:00 PM</strong> &nbsp; Small plates from the kitchen</td></tr>
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e6dcc4;font-size:15px;color:#2b323a"><strong>Where</strong> &nbsp; 1887 Historic Eatery · 631 Main Street</td></tr>
+          </table>
+          <p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:#2b323a"><strong>Guests must be 21 or older. Please bring a valid ID.</strong></p>
+          ${notesV}
           <p style="margin:24px 0 6px;font-size:15px;line-height:1.55">We cannot wait to host you.</p>
           <p style="margin:0 0 4px;font-size:15px;line-height:1.55"><strong>Team Hotel St. Cloud</strong></p>
           <p style="margin:0 0 8px;font-size:13px;line-height:1.55;color:#5c6b73">631 Main Street, Cañon City<br>(719) 602-3469 · reservations@hotelstcloud.com</p>
@@ -987,6 +1226,21 @@ export async function handleEventCheckout(request, env) {
       const rem = await hccRemaining(env);
       return json({ event, cap: rem.onlineCap, manualSold: rem.manualSold, sold: rem.sold, held: rem.held, left: rem.left, soldOut: rem.soldOut });
     }
+    if (event === "vintage-1887") {
+      const iso = (url.searchParams.get("eventDate") || "").slice(0, 10);
+      const nights = EVENTS["vintage-1887"].dates || {};
+      if (iso) {
+        if (!nights[iso]) return json({ error: "That night is no longer available. Please pick another." }, 400);
+        const rem = await v1887Remaining(env, iso);
+        return json({ event, eventDate: iso, theme: nights[iso].theme, cap: rem.onlineCap, sold: rem.sold, held: rem.held, left: rem.left, soldOut: rem.soldOut || v1887CutoffPassed(iso) });
+      }
+      const out = [];
+      for (const d of Object.keys(nights)) {
+        const rem = await v1887Remaining(env, d);
+        out.push({ eventDate: d, theme: nights[d].theme, cap: rem.onlineCap, sold: rem.sold, held: rem.held, left: rem.left, soldOut: rem.soldOut || v1887CutoffPassed(d) });
+      }
+      return json({ event, cap: V1887_DEFAULT_CAP, nights: out });
+    }
     if (event !== "murder-mystery") return json({ error: "Unknown event" }, 400);
     const sold = await murderTicketsSold(env);
     const left = Math.max(0, MM_CAP - sold);
@@ -1131,6 +1385,7 @@ export async function handleEventCheckout(request, env) {
       await ensureLightsNontax(env, key);
     }
     for (const it of items) {
+      if (event === "vintage-1887" && it.kind === "ticket") continue;
       if (it.lookup) {
         const resolved = await priceIdForLookup(env, it.lookup, key);
         if (!resolved) {
@@ -1173,6 +1428,31 @@ export async function handleEventCheckout(request, env) {
         return json({ error: "Only " + rem.left + " seat" + (rem.left === 1 ? "" : "s") + " " + (rem.left === 1 ? "is" : "are") + " left." }, 409);
       }
       ticketLookup = HCC_TICKET_LOOKUP;
+    }
+    let v1887Iso = "";
+    if (event === "vintage-1887") {
+      const tickets = qty(body.tickets || body.adults || body.qty);
+      if (tickets < 1) return json({ error: "Add at least one seat." }, 400);
+      if (tickets > V1887_MAX_PER_CHECKOUT) {
+        return json({ error: "Eight seats is the most in one checkout. Call (719) 602-3469 for a larger group." }, 400);
+      }
+      v1887Iso = String(body.eventDate || "").trim().slice(0, 10);
+      const night = v1887Night(v1887Iso);
+      if (!night) {
+        return json({ error: "That night is no longer available. Please pick another." }, 400);
+      }
+      if (v1887CutoffPassed(v1887Iso)) {
+        return json({ error: "That night is no longer available. Please pick another." }, 400);
+      }
+      const rem = await v1887Remaining(env, v1887Iso);
+      if (rem.soldOut || tickets > rem.left) {
+        const left = rem.left;
+        if (left <= 0) {
+          return json({ error: "That night is sold out. Please pick another, or call (719) 602-3469." }, 409);
+        }
+        return json({ error: "Only " + left + " seat" + (left === 1 ? " is" : "s are") + " left for " + v1887MonthDay(v1887Iso) + "." }, 409);
+      }
+      ticketLookup = V1887_TICKET_LOOKUP;
     }
     if (event === "murder-mystery") {
       const tickets = qty(body.tickets || body.adults || body.qty);
@@ -1223,6 +1503,10 @@ export async function handleEventCheckout(request, env) {
       }
       eventDate = label;
     }
+    if (event === "vintage-1887") {
+      const night = v1887Night(v1887Iso);
+      eventDate = v1887NightLabel(v1887Iso);
+    }
     const origin = originOf(request);
     const params = {
       mode: "payment",
@@ -1264,7 +1548,28 @@ export async function handleEventCheckout(request, env) {
       eventDate = label;
       params["metadata[eventDate]"] = label;
     }
+    if (event === "vintage-1887") {
+      const night = v1887Night(v1887Iso);
+      const stripeName = "Vintage 1887 wine tasting, " + v1887MonthDay(v1887Iso).replace("January","Jan").replace("February","Feb").replace("March","Mar").replace("April","Apr") + ": " + (night ? night.theme : "");
+      params["metadata[ticketType]"] = "tasting";
+      params["metadata[eventDateIso]"] = v1887Iso;
+      params["metadata[theme]"] = night ? night.theme : "";
+      params["metadata[eventDate]"] = eventDate;
+      params["custom_text[submit][message]"] = "Guests must be 21 or older. Please bring an ID.";
+      params["payment_intent_data[description]"] = stripeName + ". Thursday, 6 to 8 PM, in the 1887 dining room at Hotel St. Cloud. Guests must be 21 or older. Please bring an ID.";
+    }
     items.forEach((it, i) => {
+      if (event === "vintage-1887" && it.kind === "ticket") {
+        const night = v1887Night(v1887Iso);
+        const short = v1887MonthDay(v1887Iso).replace("January","Jan").replace("February","Feb").replace("March","Mar").replace("April","Apr");
+        params[`line_items[${i}][price_data][currency]`] = "usd";
+        params[`line_items[${i}][price_data][unit_amount]`] = String(V1887_PRICE_SEED[V1887_TICKET_LOOKUP].cents);
+        params[`line_items[${i}][price_data][tax_behavior]`] = "exclusive";
+        params[`line_items[${i}][price_data][product_data][name]`] = "Vintage 1887 wine tasting, " + short + ": " + (night ? night.theme : "");
+        params[`line_items[${i}][price_data][product_data][metadata][event]`] = "vintage-1887";
+        params[`line_items[${i}][quantity]`] = String(it.quantity);
+        return;
+      }
       params[`line_items[${i}][price]`] = it.price;
       params[`line_items[${i}][quantity]`] = String(it.quantity);
     });
@@ -1278,6 +1583,9 @@ export async function handleEventCheckout(request, env) {
     }
     if (event === "holiday-cocktail-class") {
       try { await hccSaveHold(env, session.id, qty(body.tickets || body.adults || body.qty)); } catch {}
+    }
+    if (event === "vintage-1887") {
+      try { await v1887SaveHold(env, session.id, qty(body.tickets || body.adults || body.qty), v1887Iso); } catch {}
     }
     return json({ url: session.url, id: session.id });
   }
@@ -1296,6 +1604,9 @@ export async function handleEventCheckout(request, env) {
     await saveOrder(env, order);
     if (order.event === "holiday-cocktail-class") {
       try { await hccClearHold(env, session.id); } catch {}
+    }
+    if (order.event === "vintage-1887") {
+      try { await v1887ClearHold(env, session.id); } catch {}
     }
     await notifyOrder(env, order);
     return json({ ok: true, order: { eventName: order.eventName, name: order.name, email: order.email, amount: order.amount, stripeFee: order.stripeFee, net: order.net } });
@@ -1333,6 +1644,9 @@ export async function handleEventCheckout(request, env) {
         await saveOrder(env, order);
         if (order.event === "holiday-cocktail-class") {
           try { await hccClearHold(env, session.id); } catch {}
+        }
+        if (order.event === "vintage-1887") {
+          try { await v1887ClearHold(env, session.id); } catch {}
         }
         await notifyOrder(env, order);
       }
