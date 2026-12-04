@@ -892,7 +892,7 @@ function guestConfirmHtml(order) {
         <tr><td style="padding:18px 24px 28px;text-align:center;color:#eadfc8;font-family:Georgia,'Times New Roman',serif">
           <div style="font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#ba8032;margin-bottom:8px">You're in</div>
           <div style="font-size:26px;line-height:1.2">Holiday cocktail class</div>
-          <div style="margin-top:8px;font-size:14px;font-family:Arial,sans-serif;letter-spacing:.04em">Sunday, December 20, 2026 · 3:00 PM · The War Room</div>
+          <div style="margin-top:8px;font-size:14px;font-family:Arial,sans-serif;letter-spacing:.04em">Sunday, December 20, 2026 · 2–4 PM · The War Room</div>
         </td></tr>
       </table>
       <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#fffdf8;border-collapse:collapse">
@@ -901,7 +901,7 @@ function guestConfirmHtml(order) {
           <p style="margin:0 0 16px;font-size:15px;line-height:1.55">Thank you for booking. We have your seats for the <strong>holiday cocktail class</strong> in The War Room at Hotel St. Cloud.</p>
           <p style="margin:0 0 18px;font-size:15px;line-height:1.55">${nH} seat${Number(nH) === 1 ? "" : "s"} · $60 plus 20% gratuity<br>Paid ${paidH}.</p>
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;border-collapse:collapse">
-            <tr><td style="padding:8px 0;border-bottom:1px solid #e6dcc4;font-size:15px;color:#2b323a"><strong>3:00 PM</strong> &nbsp; Welcome cocktail</td></tr>
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e6dcc4;font-size:15px;color:#2b323a"><strong>2:00 PM</strong> &nbsp; Welcome cocktail</td></tr>
             <tr><td style="padding:8px 0;border-bottom:1px solid #e6dcc4;font-size:15px;color:#2b323a"><strong>About two hours</strong> &nbsp; Bar basics, mix your own, charcuterie</td></tr>
             <tr><td style="padding:8px 0;border-bottom:1px solid #e6dcc4;font-size:15px;color:#2b323a"><strong>To take home</strong> &nbsp; Recipes from the class</td></tr>
           </table>
