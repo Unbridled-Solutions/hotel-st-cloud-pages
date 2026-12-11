@@ -2282,3 +2282,12 @@ From the owner's review: Overview wasn't helpful, the flow from estimate to cont
 - **Files:** `src/fm-phase2-estimate.js`, `src/fm-phase2-steps.js`, `preview/phase2-app.js`, `preview/phase2-estimate.js`, `preview/phase2-elevations.js`, tests `steps` (text updated) and `estimate` (+1: version numbering). 34 files, 358 tests expected; the author had no Node available and checked the pages in a browser, so **please run the tests and tell me the result**.
 - **Cache:** change the `?v=` on the changed script tags (see the UPGRADE note).
 - **Server work:** none.
+
+### 54a. Red elevations box removed (Dec 11, owner, still 2.19.0)
+`renderPacket` and `renderElevationDocs` in `src/fm-phase1-docs.js` no longer print the `doc-flag` box ("Preliminary drawings: N of M…" / "Elevations to follow…"). `elevationsFlag` / `opts.flag` are still passed but ignored. The agreement clause by elevations mode (`fm-phase2-agreement.js`) is unchanged. `tests/docs.test.js` now asserts no `doc-flag` in the to-follow packet. In-app hints in `preview/phase2-elevations.js` reworded (no "red line"). Same 358 tests.
+
+### 54b. Dropbox Sign / DocuSign dropped from "Sign outside the tool" (Dec 11, owner)
+`FMSign.OUTSIDE` keeps `dropbox_web` and `docusign` but flags them `legacy: true`; new `FMSign.outsideKeys(keep)` lists only non-legacy methods (plus the one already on the record) for the three pickers in `preview/phase2-sign.js` (send, upload contract, add signed change order). Defaults are now `email_pdf`. Validation and labels still accept the legacy keys so saved records and tests are unaffected. Other Dropbox Sign mentions (customer-contact hint, old `fm-phase2-contract.js` API code, older agreement wording) are unchanged.
+
+### 54c. Agreement printed across two pages (Dec 11, owner)
+On screen the agreement fits one sheet; in the browser print dialog the printed names, dates and footer spilled to page 2. `renderAgreementDoc` sheets now carry `doc-sheet--agreement`; `src/fm-phase1-print.css` `@media print` tightens that sheet (padding, 9pt base, 8.5pt paragraphs), sets `.fm-p1-doc` `min-height: 10.95in` and `break-inside: avoid` on `.doc-sign`, `.doc-foot--end` and `.doc-law`. **Not verified in a browser print** (no way to run one where it was built); please check with the sample project and tell the owner.

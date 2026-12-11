@@ -148,7 +148,7 @@
   /* ---------- elevations option: ours / customer's own / to follow / not needed ---------- */
   var MODES = [['ours', 'We create them', 'Draw them on this tab; they go into the contract packet.'],
     ['customer', 'Customer\'s own', 'Upload the drawings the customer brought. They go in as provided; no editing needed.'],
-    ['follow', 'To follow', 'The contract goes out now and the elevations come before ordering. The packet carries a red "Elevations to follow" line.'],
+    ['follow', 'To follow', 'The contract goes out now and the elevations come before ordering. The agreement says they will follow.'],
     ['none', 'Not needed', 'This order doesn\'t need elevations.']];
   function modeOf(j) { return j.elevMode === 'customer' || j.elevMode === 'follow' || j.elevMode === 'none' ? j.elevMode : 'ours'; }
   function custDocs(j) { return (j.documents || []).filter(function (d) { return d.category === 'elevation' && !d.removed; }); }
@@ -168,7 +168,7 @@
         (ed ? '<div class="p2-row"><button class="fmp1-btn fmp1-btn--primary" data-elupload>Upload the customer\'s elevations</button><span class="p2-small fmp1-faint">Opens the Documents tab. PDF, photos or CAD files work. Tick the ones to include in the contract here afterward.</span></div>' : '') +
         '<label class="p2-fld"><span>Note (optional)</span><textarea class="fmp1-input" rows="2" data-elcnote' + (ed ? '' : ' disabled') + ' placeholder="e.g. Drawings from the customer\'s designer, dated Nov 3. Used as provided.">' + esc(cu.note || '') + '</textarea></label>' +
         '<label class="p2-row p2-small"><input type="checkbox" data-elcsign' + (cu.signoff ? ' checked' : '') + (ed ? '' : ' disabled') + '> <b>Reviewed and accepted as provided</b>' + (cu.signoff ? ' <span class="fmp1-faint">· ' + esc(cu.signoff.by) + ', ' + c.longDate(cu.signoff.on) + '</span>' : '') + '</label></div>';
-    } else if (m === 'follow') more = '<p class="p2-small fmp1-faint">The red line reads: "' + esc(modeText(j)) + '" Switch to "We create them" any time to draw them.</p>';
+    } else if (m === 'follow') more = '<p class="p2-small fmp1-faint">The agreement says final elevations will follow before ordering. Switch to "We create them" any time to draw them.</p>';
     else if (m === 'none') more = '<p class="p2-small fmp1-faint">Nothing about elevations goes in the packet except a line saying none are part of this order.</p>';
     return '<div class="fmp1-card p2-pad"><span class="fmp1-eyebrow">Elevations for this job</span><p class="p2-small fmp1-muted" style="margin:4px 0 8px">Elevations are optional. Choose how this order handles them; you can change it until the contract goes out.</p><div class="p2-el-modes">' + opts + '</div>' + more + '</div>';
   }
@@ -181,7 +181,7 @@
   function modeState(j) {
     var m = modeOf(j); if (m === 'ours') return null;
     if (m === 'none') return { mode: m, ok: true, text: 'Elevations are not needed for this order.', exhibit: 'not needed' };
-    if (m === 'follow') return { mode: m, ok: true, text: 'Elevations will follow before ordering. The packet carries a red "Elevations to follow" line.', exhibit: 'to follow' };
+    if (m === 'follow') return { mode: m, ok: true, text: 'Elevations will follow before ordering. The agreement says they will follow.', exhibit: 'to follow' };
     var cu = j.elevCustomer || {}, T = (j.contractTerms || {}).exhibitDocs || {}, docs = custDocs(j), inc = docs.filter(function (d) { return T[docKey(d)]; });
     var ok = inc.length > 0 || !!cu.signoff || !!(cu.note && String(cu.note).trim());
     return { mode: m, ok: ok, docs: docs.length, included: inc.length,
@@ -531,7 +531,7 @@
     if (k.complete) return '<p class="p2-small p2-ok" style="margin:10px 0 0">✓ Elevations match the quote. They go into the contract packet.</p>';
     var ack = j.elevAck, what = !k.any ? 'No elevations are drawn yet.' : k.missing + ' of ' + k.quoted + ' quoted cabinet' + (k.quoted === 1 ? '' : 's') + (k.missing === 1 ? ' isn\'t' : ' aren\'t') + ' on an elevation yet.';
     return '<div class="p2-elack" id="ct-elack" tabindex="-1"><label class="p2-row p2-small"><input type="checkbox" data-elack' + (ack ? ' checked' : '') + (out ? ' disabled' : '') + '> <b>Send without complete elevations</b>' +
-      (ack ? '' : ' <span class="fmp1-faint">— ' + esc(what) + ' The packet will mark the drawings as preliminary. Or finish them on the </span>' + link + '<span class="fmp1-faint">.</span>') + '</label>' +
+      (ack ? '' : ' <span class="fmp1-faint">— ' + esc(what) + ' The agreement will say the elevations are preliminary. Or finish them on the </span>' + link + '<span class="fmp1-faint">.</span>') + '</label>' +
       (ack ? '<p class="p2-small fmp1-faint" style="margin:0">Checked by ' + esc(ack.by) + ' on ' + c.longDate(ack.on) + '. The packet says: "' + esc(prelimText(k)) + '"</p>' : '') + '</div>';
   }
   /* For the readiness list: null when fine, else a blocker */

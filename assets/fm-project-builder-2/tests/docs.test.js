@@ -127,7 +127,7 @@ test('a bid-priced quote prints quantities and one agreed price, and no cost or 
 test('elevations options: to follow, customer\'s own and not needed change the clause and the packet', function () {
   var j = PEN;
   var fol = D.renderPacket(j, { today: TODAY, elevMode: 'follow', elevations: '', elevationsFlag: 'Elevations to follow. No drawings are included yet.' });
-  has(fol, 'Elevation drawings are not part of this packet and will follow.'); has(fol, '<p class="doc-flag">Elevations to follow.'); hasNot(fol, 'Elevation drawings ship with the Quote.');
+  has(fol, 'Elevation drawings are not part of this packet and will follow.'); hasNot(fol, 'doc-flag'); hasNot(fol, 'Elevation drawings ship with the Quote.');
   var cus = D.renderPacket(j, { today: TODAY, elevMode: 'customer', elevations: '' });
   has(cus, 'Buyer supplied the elevation drawings attached to this Agreement.'); hasNot(cus, 'doc-flag');
   var non = D.renderPacket(j, { today: TODAY, elevMode: 'none', elevations: '' });

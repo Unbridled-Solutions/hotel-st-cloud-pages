@@ -176,24 +176,24 @@
       return note + err + chips + '<p class="p2-small">The buyer gets a link, reads the packet, agrees to sign electronically and types or draws their signature. Then ' + esc(j.fmSigner ? j.fmSigner.name : 'your signer') + ' countersigns. A certificate page (who, when, IP address, the document\'s fingerprint) is added to the signed copy, and it\'s filed under Documents.</p>' +
         '<div class="p2-row"><button class="fmp1-btn fmp1-btn--primary" data-sgsend' + (r.ready ? '' : ' disabled') + '>Send for signature</button><span class="p2-small fmp1-faint">' + (r.ready ? 'The link is for ' + esc(buyerOf(j).name) + ' (' + esc(buyerOf(j).email) + ')' : 'Fix the items above first.') + '</span></div>';
     }
-    var O = c.ui.sgOut || { method: 'dropbox_web', sentOn: c.TODAY };
+    var O = c.ui.sgOut || { method: 'email_pdf', sentOn: c.TODAY };
     return note + err + chips +
       '<ol class="sg-outsteps">' +
       '<li><b>Get the PDF.</b> <span class="p2-small">Open the contract packet above, then <b>Print or save PDF</b>.</span> <button class="fmp1-btn" data-open-packet' + (r.ready ? '' : ' disabled') + '>Open contract packet</button></li>' +
-      '<li><b>Send it for signature your usual way.</b><div class="sg-methods" role="radiogroup" aria-label="How you\'re sending it">' + Object.keys(S.OUTSIDE).map(function (k) {
+      '<li><b>Send it for signature your usual way.</b><div class="sg-methods" role="radiogroup" aria-label="How you\'re sending it">' + S.outsideKeys(O.method).map(function (k) {
         return '<label class="sg-method"><input type="radio" name="sg-method" value="' + k + '" data-sgoutf="method"' + (O.method === k ? ' checked' : '') + '><span><b>' + esc(S.OUTSIDE[k].label) + '</b><span class="p2-small fmp1-faint">' + esc(S.OUTSIDE[k].help) + '</span></span></label>'; }).join('') + '</div>' +
         '<div class="p2-row"><button class="fmp1-btn" data-sgout' + (r.ready ? '' : ' disabled') + '>I sent it</button><span class="p2-small fmp1-faint">Freezes the price while you wait. Skip this if it\'s already signed.</span></div></li>' +
       '<li><b>When it comes back signed, upload it here.</b>' + outsideUpload(c, j, 'ct', O.method, !r.ready) + '</li></ol>';
   }
   /* Pick the signed copy, confirm, Mark signed. key: 'ct' or a change order id. */
   function outsideUpload(c, j, key, method, disabled) {
-    var esc = c.esc, U = (c.ui.sgUp && c.ui.sgUp.key === key) ? c.ui.sgUp : { key: key, method: method || 'dropbox_web', signedOn: c.TODAY }, held = HELD[j.jobCode + ':' + key];
+    var esc = c.esc, U = (c.ui.sgUp && c.ui.sgUp.key === key) ? c.ui.sgUp : { key: key, method: method || 'email_pdf', signedOn: c.TODAY }, held = HELD[j.jobCode + ':' + key];
     var co = key !== 'ct';
     return '<div class="p2-form sg-upform">' +
       '<label class="fmp1-btn p2-filebtn">' + (held ? 'Choose a different file' : 'Choose the signed copy') + '<input type="file" data-sgfile="' + esc(key) + '" accept=".pdf,.jpg,.jpeg,.png,.heic"' + (disabled ? ' disabled' : '') + '></label>' +
       (held ? '<span class="p2-small">' + esc(held.name) + ' · ' + FF.size(held.bytes) + '</span>' : '<span class="p2-small fmp1-faint">PDF or photos of every signed page</span>') +
       (key === 'ct' && !(j.esign && j.esign.provider === 'outside') ? '' : '') +
-      '<label class="p2-fld"><span>How it was signed</span><select class="fmp1-input" data-sgupf="method">' + Object.keys(S.OUTSIDE).map(function (k) { return '<option value="' + k + '"' + (U.method === k ? ' selected' : '') + '>' + esc(S.OUTSIDE[k].label) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="p2-fld"><span>How it was signed</span><select class="fmp1-input" data-sgupf="method">' + S.outsideKeys(U.method).map(function (k) { return '<option value="' + k + '"' + (U.method === k ? ' selected' : '') + '>' + esc(S.OUTSIDE[k].label) + '</option>'; }).join('') + '</select></label>' +
       '<label class="p2-fld"><span>Date signed</span><input type="date" class="fmp1-input" data-sgupf="signedOn" max="' + c.TODAY + '" value="' + esc(U.signedOn || '') + '"></label>' +
       '<label class="p2-row p2-small"><input type="checkbox" data-sgupf="buyer"' + (U.buyer ? ' checked' : '') + '> The buyer signed and dated every signature line</label>' +
       (co ? '' : '<label class="p2-row p2-small"><input type="checkbox" data-sgupf="fm"' + (U.fm ? ' checked' : '') + '> ' + esc(j.fmSigner ? j.fmSigner.name : 'Fremont Makers') + ' countersigned</label>') +
@@ -217,7 +217,7 @@
       fl('Sales tax in that total ($)', 'data-sgnewf="tax" inputmode="decimal" placeholder="0.00"', U.tax) +
       fl('What it costs us ($, optional)', 'data-sgnewf="cost" inputmode="decimal"', U.cost) +
       fl('Date signed', 'data-sgnewf="signedOn" max="' + c.TODAY + '"', U.signedOn, 'date') +
-      '<label class="p2-fld"><span>How it was signed</span><select class="fmp1-input" data-sgnewf="method">' + Object.keys(S.OUTSIDE).map(function (k) { return '<option value="' + k + '"' + (U.method === k ? ' selected' : '') + '>' + esc(S.OUTSIDE[k].label) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="p2-fld"><span>How it was signed</span><select class="fmp1-input" data-sgnewf="method">' + S.outsideKeys(U.method).map(function (k) { return '<option value="' + k + '"' + (U.method === k ? ' selected' : '') + '>' + esc(S.OUTSIDE[k].label) + '</option>'; }).join('') + '</select></label>' +
       fl('New delivery date (optional)', 'data-sgnewf="newDate"', U.newDate, 'date') +
       '</div><div class="p2-form">' +
       '<label class="fmp1-btn p2-filebtn">' + (held ? 'Choose a different file' : 'Choose the signed copy') + '<input type="file" data-sgfile="newco" accept=".pdf,.jpg,.jpeg,.png,.heic"></label>' +
@@ -491,7 +491,7 @@
     }
     if (t.dataset.sghistory) { c.ui.sgHistory = c.ui.sgHistory === t.dataset.sghistory ? null : t.dataset.sghistory; c.render(); return true; }
     if (t.hasAttribute('data-sgout')) {
-      var O = c.ui.sgOut || { method: 'dropbox_web' }, m = S.markSentOutside(j.esign, { method: O.method, sentOn: c.TODAY, by: c.me().name });
+      var O = c.ui.sgOut || { method: 'email_pdf' }, m = S.markSentOutside(j.esign, { method: O.method, sentOn: c.TODAY, by: c.me().name });
       if (!m.ok) return err(c, m.problems.join(' ')), true;
       c.ui.sgErr = null; c.ui.sgUp = { key: 'ct', method: O.method, signedOn: c.TODAY };
       c.store.update(j.jobCode, function (x) { x.esign = m.state; return x; }, m.log, c.me().name); c.render(); return true;
@@ -505,7 +505,7 @@
     return false;
   }
   function record(c, j, key) {
-    var U = c.ui.sgUp && c.ui.sgUp.key === key ? c.ui.sgUp : (c.ui.sgUp = { key: key, method: key === 'ct' ? ((j.esign && j.esign.method) || 'dropbox_web') : 'email_pdf', signedOn: c.TODAY });
+    var U = c.ui.sgUp && c.ui.sgUp.key === key ? c.ui.sgUp : (c.ui.sgUp = { key: key, method: key === 'ct' ? ((j.esign && j.esign.method) || 'email_pdf') : 'email_pdf', signedOn: c.TODAY });
     var held = HELD[j.jobCode + ':' + key], T = keyTarget(c, j, key);
     var es = key === 'ct' ? (j.esign || { state: 'none' }) : { state: 'none' };
     var rr = S.recordOutside(es, { method: U.method, signedOn: U.signedOn, file: held ? { name: held.name, bytes: held.bytes, sha256: held.sha256 } : {}, buyerSignedAll: U.buyer, fmSigned: key === 'ct' ? U.fm : true,
@@ -535,7 +535,7 @@
       return true;
     }
     if (el.hasAttribute('data-sgcancelwhy')) { c.ui.sgCancelWhy = el.value; return true; }
-    if (el.dataset.sgoutf) { c.ui.sgOut = Object.assign(c.ui.sgOut || { method: 'dropbox_web' }, { method: el.value }); return true; }
+    if (el.dataset.sgoutf) { c.ui.sgOut = Object.assign(c.ui.sgOut || { method: 'email_pdf' }, { method: el.value }); return true; }
     if (el.dataset.sgnewf && c.ui.sgNew) { var NU = c.ui.sgNew; NU[el.dataset.sgnewf] = el.type === 'checkbox' ? el.checked : el.value; NU.warned = false; return true; }
     if (el.dataset.sgupf && c.ui.sgUp) { c.ui.sgUp[el.dataset.sgupf] = el.type === 'checkbox' ? el.checked : el.value; return true; }
     return false;
@@ -552,7 +552,7 @@
     }
     if (el.dataset.sgfile) {
       var file = el.files && el.files[0], h = location.hash.replace(/^#\/?/, '').split('/'), j = c.store.job(decodeURIComponent(h[1] || '')), key = el.dataset.sgfile; if (!file || !j) return true;
-      if (!c.ui.sgUp || c.ui.sgUp.key !== key) c.ui.sgUp = { key: key, method: key === 'ct' ? ((j.esign && j.esign.method) || (c.ui.sgOut && c.ui.sgOut.method) || 'dropbox_web') : 'email_pdf', signedOn: c.TODAY };
+      if (!c.ui.sgUp || c.ui.sgUp.key !== key) c.ui.sgUp = { key: key, method: key === 'ct' ? ((j.esign && j.esign.method) || (c.ui.sgOut && c.ui.sgOut.method) || 'email_pdf') : 'email_pdf', signedOn: c.TODAY };
       file.arrayBuffer().then(function (buf) { return sha(buf).catch(function () { return null; }).then(function (s) {
         HELD[j.jobCode + ':' + key] = { blob: new Blob([buf], { type: file.type || 'application/pdf' }), name: file.name, bytes: file.size, sha256: s };
         c.ui.sgUp.errors = null; c.render();

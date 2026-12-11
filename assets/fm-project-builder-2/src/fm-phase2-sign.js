@@ -11,7 +11,7 @@
  *      when, from which IP address and browser, how, and the document's fingerprint. That page is what makes an
  *      electronic signature hold up: intent, consent, a record tied to the exact document, and a copy for every signer
  *      (US ESIGN Act and Colorado's UETA, C.R.S. 24-71.3).
- * Or the team signs outside the tool (Dropbox Sign website, DocuSign, emailed PDF, paper) and uploads the signed copy:
+ * Or the team signs outside the tool (emailed PDF, paper) and uploads the signed copy:
  * markSentOutside() and recordOutside().
  * The server sets every time, IP address and browser itself; it never trusts the signer's page for those. HANDOFF.md §34.
  */
@@ -38,11 +38,13 @@
   var INITIALS = { payment: 'Payment terms', elevations: 'Measurements and elevations', delivery: 'Delivery, inspection, and assembly', warranty: 'Warranty' };
 
   var OUTSIDE = {
-    dropbox_web: { label: 'Dropbox Sign website', help: 'Upload the PDF at sign.dropbox.com and send it there (no API needed).' },
-    docusign: { label: 'DocuSign or another e-sign service', help: 'Any service that gives back a signed PDF.' },
+    dropbox_web: { legacy: true, label: 'Dropbox Sign website', help: 'Upload the PDF at sign.dropbox.com and send it there (no API needed).' },
+    docusign: { legacy: true, label: 'DocuSign or another e-sign service', help: 'Any service that gives back a signed PDF.' },
     email_pdf: { label: 'Emailed PDF', help: 'Email the PDF; the buyer prints, signs and sends back a scan or photo.' },
     paper: { label: 'Paper, in person', help: 'Print it, sign it together, then scan or photograph every page.' }
   };
+  /* The ways offered in pickers (v2.19.0): Dropbox Sign and DocuSign are no longer offered, but copies already recorded with them still read. `keep` = a method already on the record. */
+  function outsideKeys(keep) { return Object.keys(OUTSIDE).filter(function (k) { return !OUTSIDE[k].legacy || k === keep; }); }
   var ROLES = { buyer: 'Buyer', fremont: 'Fremont Makers' };
 
   function blank(s) { return s == null || String(s).trim() === ''; }
@@ -343,7 +345,7 @@
 
   /* Initials from a name: "Dana Ortiz" → "DO" (what the Initial buttons fill in; the signer can change it) */
   function initialsOf(name) { return String(name || '').trim().split(/\s+/).filter(Boolean).map(function (w) { return w.charAt(0).toUpperCase(); }).join('').slice(0, 4); }
-  return { VERSION: VERSION, INITIALS: INITIALS, DESIGN_AGREE: DESIGN_AGREE, initialsOf: initialsOf, SETTINGS: SETTINGS, CONSENT: CONSENT, CONSENT_LABEL: CONSENT_LABEL, AGREE_LABEL: AGREE_LABEL, OUTSIDE: OUTSIDE, ROLES: ROLES,
+  return { VERSION: VERSION, INITIALS: INITIALS, DESIGN_AGREE: DESIGN_AGREE, initialsOf: initialsOf, SETTINGS: SETTINGS, CONSENT: CONSENT, CONSENT_LABEL: CONSENT_LABEL, AGREE_LABEL: AGREE_LABEL, OUTSIDE: OUTSIDE, outsideKeys: outsideKeys, ROLES: ROLES,
            create: create, status: status, check: check, open: open, sign: sign, decline: decline, cancel: cancel,
            reminderDue: reminderDue, remind: remind, jobState: jobState, link: link, email: email, nextSigner: nextSigner,
            markSentOutside: markSentOutside, recordOutside: recordOutside, certificate: certificate, renderCertificate: renderCertificate, when: when, browser: browser };

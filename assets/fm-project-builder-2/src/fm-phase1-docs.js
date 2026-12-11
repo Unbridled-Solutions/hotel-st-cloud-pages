@@ -95,7 +95,7 @@
       (extra || '') + '</section>';
   }
   function sheet(label, inner, foot) {
-    return '<article class="fm-p1-doc doc-sheet" aria-label="' + esc(label) + '">' + inner +
+    return '<article class="fm-p1-doc doc-sheet' + (label === 'Customer Sales Agreement' ? ' doc-sheet--agreement' : '') + '" aria-label="' + esc(label) + '">' + inner +
       '<footer class="doc-foot doc-foot--end"><span>Fremont Makers LLC · 719 Main Street, Cañon City, CO 81212</span><span class="pg">' + esc(foot || '') + '</span></footer></article>';
   }
   function paidCents(inv) { return FM.invoicePaidCents(inv); }
@@ -245,7 +245,7 @@
     var live = job.invoices.filter(function (i) { return i.status !== 'void'; });
     var elev = opts.elevMode === 'follow' || opts.elevMode === 'customer' ? opts.elevMode : opts.elevMode === 'none' ? 'notneeded' : !opts.elevations ? 'none' : opts.elevationsFlag ? 'preliminary' : 'agreed';
     var agreement = renderAgreementDoc(job, Object.assign({}, opts, { elevations: elev }));
-    var flag = opts.elevationsFlag ? '<p class="doc-flag">' + esc(opts.elevationsFlag) + '</p>' : '';
+    var flag = '';   // no red "preliminary / to follow" box on the contract (v2.19.1); the agreement wording still follows the elevations mode
     return renderBuilderOrderDoc(job, opts) + agreement.replace('<section class="doc-sign">', flag + '<section class="doc-sign">') + renderScheduleDoc(job, opts) +
       live.map(function (inv, i) { return renderInvoiceDoc(job, inv, { today: opts.today, logoBase: opts.logoBase, index: i, count: live.length }); }).join('') +
       (opts.quotes || []).join('') + (opts.elevations || '');
@@ -258,7 +258,7 @@
   function renderElevationDocs(job, pages, views, opts) {
     opts = opts || {};
     var total = pages.length + (views || []).length, k = 0;
-    var flag = opts.flag ? '<p class="doc-flag">' + esc(opts.flag) + '</p>' : '';   // incomplete drawings sent on purpose
+    var flag = '';   // no red box on elevation pages (v2.19.1)
     function foot() { k++; return 'Elevations · page ' + k + ' of ' + total; }
     return pages.map(function (p) {
       return sheet('Elevation · ' + p.room + ' · ' + p.wall,
