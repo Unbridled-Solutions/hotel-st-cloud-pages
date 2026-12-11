@@ -1,866 +1,630 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" data-theme="paper">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<!-- v4 -->
-<title>Reili Bullis &amp; Chris Taplin — Wedding</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Reili &amp; Chris Wedding</title>
+<script>
+(function(){
+  try {
+    var t = localStorage.getItem('rw-theme');
+    if (t === 'paper' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+    else document.documentElement.setAttribute('data-theme', 'paper');
+  } catch (e) {}
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600&display=swap">
 <style>
-  :root {
-    --bg:        #0f1923;
-    --navy:      #1a2e3b;
-    --navy2:     #162636;
-    --blue:      #5a8ba7;
-    --blue-dark: #3d6e87;
-    --gold:      #c9aa7c;
-    --gold-dark: #a8854a;
-    --text:      #e8e0d8;
-    --text-light:#8ea8b8;
-    --white:     #ffffff;
-    --border:    rgba(90,139,167,0.22);
-    --border2:   rgba(90,139,167,0.12);
-    --shadow:    rgba(0,0,0,0.35);
-    --red:       #e05050;
-    --row-hover: rgba(90,139,167,0.07);
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: Georgia, 'Times New Roman', serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+/* Layout: one calm column. Big answer first (total, per guest, how much is locked in), then the categories you open to edit. */
+:root, html[data-theme="paper"]{
+  --bg:#f3eee4; --surface:#ffffff; --sunk:#efe8dc; --ink:#2b323a; --muted:#5c6b73; --faint:#8a9aaa;
+  --line:rgba(43,50,58,0.12); --accent:#8a6d20; --accent-soft:#f6efe3; --focus:#6b7f8a;
+  --s-idea:#6b7f8a; --s-idea-bg:#efe8dc;
+  --s-est:#8a6d20; --s-est-bg:#f5eddc;
+  --s-book:#3d6e87; --s-book-bg:#e4eef3;
+  --s-paid:#2f7350; --s-paid-bg:#e0f0e6;
+  --danger:#b4443b;
+  --display:"Cormorant Garamond",Georgia,"Times New Roman",serif;
+  --ui:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+html[data-theme="dark"]{
+  --bg:#0f1923; --surface:#162636; --sunk:#122030; --ink:#ebe4dc; --muted:#9db3c1; --faint:#6f8796;
+  --line:#25394a; --accent:#c9aa7c; --accent-soft:#2a2c2a; --focus:#7fb0cb;
+  --s-idea:#8ea2b0; --s-idea-bg:#1d2f40;
+  --s-est:#d8b882; --s-est-bg:#33301f;
+  --s-book:#8cc0dc; --s-book-bg:#173548;
+  --s-paid:#8fd0a8; --s-paid-bg:#173a2a;
+  --danger:#e8786e; color-scheme:dark;
+}
 
-  .header {
-    background: linear-gradient(135deg, var(--navy) 0%, #0f1923 100%);
-    padding: 36px 24px 28px; text-align: center;
-    border-bottom: 1px solid rgba(90,139,167,0.3);
-  }
-  .header::before { content: '✦  ✦  ✦'; display: block; color: var(--gold); font-size: 14px; letter-spacing: 12px; margin-bottom: 12px; opacity: 0.6; }
-  .header h1 { font-size: clamp(22px, 5vw, 38px); color: var(--white); font-weight: normal; letter-spacing: 1px; line-height: 1.3; }
-  .header h1 span { color: var(--white); font-style: italic; }
-  .header p { color: rgba(255,255,255,0.75); font-size: 14px; margin-top: 8px; letter-spacing: 2px; text-transform: uppercase; font-family: Arial, sans-serif; }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--ui);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.wrap{max-width:880px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 80px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
+.num{font-variant-numeric:tabular-nums}
 
-  .controls {
-    background: var(--navy); border-bottom: 1px solid var(--border);
-    padding: 14px 20px; display: flex; align-items: center; justify-content: space-between;
-    flex-wrap: wrap; gap: 10px; position: sticky; top: 0; z-index: 100;
-    box-shadow: 0 2px 12px var(--shadow);
-  }
-  .controls-left, .controls-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .btn { font-family: Arial, sans-serif; font-size: 13px; font-weight: 600; padding: 8px 18px; border-radius: 6px; border: none; cursor: pointer; transition: all 0.15s; white-space: nowrap; }
-  .btn-gold { background: var(--gold); color: #0f1923; }
-  .btn-gold:hover { background: var(--gold-dark); color: #fff; }
-  .btn-sage { background: var(--blue); color: #0f1923; }
-  .btn-sage:hover { background: var(--blue-dark); color: #fff; }
-  .btn-outline { background: transparent; border: 1.5px solid var(--blue); color: var(--blue); }
-  .btn-outline:hover { background: rgba(90,139,167,0.15); }
-  .status-msg { font-family: Arial, sans-serif; font-size: 12px; color: var(--text-light); font-style: italic; }
+/* header */
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;margin-bottom:20px}
+.names{font-family:var(--display);font-weight:500;font-style:italic;font-size:clamp(30px,6vw,44px);line-height:1.05;margin:0;text-wrap:balance}
+.names .amp{color:var(--accent);font-style:normal;padding:0 .12em}
+.when{margin:6px 0 0;color:var(--muted);font-size:14px}
+.when b{color:var(--ink);font-weight:600}
+.savestate{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:7px;white-space:nowrap}
+.savestate::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--s-paid)}
+.savestate[data-s="saving"]::before{background:var(--s-est)}
+.savestate[data-s="error"]::before,.savestate[data-s="readonly"]::before{background:var(--danger)}
+.savestate[data-s="loading"]::before{background:var(--faint)}
+.savestate[data-s="preview"]::before{background:var(--s-book)}
+.theme-toggle{display:flex;gap:4px;flex:none}
+.theme-toggle button{
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:6px 12px;border-radius:6px;border:1px solid var(--line);
+  background:transparent;color:var(--muted);font-size:13px;font-weight:600;
+  min-height:40px;min-width:40px;transform:scale(1);
+  transition-property:transform,background-color,color,border-color;
+  transition-duration:120ms;transition-timing-function:cubic-bezier(0.2,0,0,1);
+}
+.theme-toggle button.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.theme-toggle button:active{transform:scale(0.96)}
+.theme-toggle button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (pointer:coarse){.theme-toggle button{min-height:44px;min-width:44px}}
+.header-right{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 
-  .grand-total-bar {
-    background: linear-gradient(135deg, var(--navy2) 0%, #0d1a27 100%);
-    border-bottom: 2px solid rgba(90,139,167,0.4);
-    padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
-  }
-  .grand-total-bar .label { color: rgba(255,255,255,0.8); font-family: Arial, sans-serif; font-size: 14px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
-  .grand-total-bar .amount { color: var(--white); font-size: clamp(22px, 4vw, 32px); font-weight: bold; }
-  .grand-total-bar .sub { color: rgba(255,255,255,0.65); font-family: Arial, sans-serif; font-size: 13px; text-align: right; }
+/* tabs */
+nav.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:22px;overflow-x:auto}
+nav.tabs a{padding:10px 14px;color:var(--muted);text-decoration:none;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+nav.tabs a[aria-current="page"]{color:var(--ink);border-color:var(--accent)}
 
-  .content { max-width: 900px; margin: 0 auto; padding: 24px 16px 60px; }
+/* summary */
+.summary{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:22px 32px}
+.eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:0 0 4px}
+.total{font-family:var(--display);font-weight:600;font-size:clamp(44px,9vw,60px);line-height:1;margin:0}
+.subline{color:var(--muted);font-size:13px;margin:8px 0 0}
+.perguest{margin-top:14px;display:inline-flex;align-items:baseline;gap:6px;background:var(--accent-soft);color:var(--ink);padding:6px 10px;border-radius:8px;font-size:14px}
+.perguest b{font-size:17px}
+.meter{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--sunk);margin:8px 0 12px}
+.meter span{display:block;height:100%;transition:width .25s}
+.legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:0;padding:0;list-style:none;font-size:13px}
+.legend li{display:flex;align-items:center;gap:8px;min-width:0}
+.legend i{width:10px;height:10px;border-radius:3px;flex:none}
+.legend .lab{color:var(--muted)}
+.legend .amt{margin-left:auto;font-weight:600}
+.locked{font-size:14px;margin:0}
+.locked b{font-weight:600}
 
-  .attendee-card {
-    background: var(--navy); border: 1px solid var(--border); border-radius: 12px;
-    padding: 20px 24px; margin-bottom: 16px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
-  }
-  .attendee-card label { font-family: Arial, sans-serif; font-size: 14px; font-weight: 600; color: var(--text); }
-  .attendee-card input { font-family: Arial, sans-serif; font-size: 20px; font-weight: bold; width: 90px; padding: 6px 10px; border: 2px solid var(--blue); border-radius: 8px; color: var(--blue); text-align: center; background: rgba(90,139,167,0.1); }
-  .attendee-card input:focus { outline: none; border-color: var(--gold); color: var(--gold); }
-  .attendee-card .note { font-family: Arial, sans-serif; font-size: 12px; color: var(--text-light); font-style: italic; }
+/* settings */
+.settings{display:flex;flex-wrap:wrap;gap:12px 26px;align-items:center;margin:18px 2px 8px;font-size:14px;color:var(--muted)}
+.settings label{display:flex;align-items:center;gap:8px}
+.stepper{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:9px;background:var(--surface);overflow:hidden}
+.stepper button{border:0;background:transparent;width:34px;height:34px;font-size:18px;color:var(--muted)}
+.stepper button:hover{background:var(--sunk);color:var(--ink)}
+.stepper input{width:56px;text-align:center;border:0;background:transparent;font-weight:600;color:var(--ink);height:34px}
+.pct{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:9px;background:var(--surface);padding:0 8px 0 4px}
+.pct input{width:48px;border:0;background:transparent;text-align:right;height:32px;color:var(--ink);font-weight:500}
+.hint{font-size:13px;color:var(--faint);margin:0 2px 18px}
 
-  .tax-config {
-    background: var(--navy); border: 1px solid var(--border); border-radius: 12px;
-    padding: 16px 20px; margin-bottom: 20px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-    font-family: Arial, sans-serif; font-size: 13px; color: var(--text);
-  }
-  .tax-config label { font-weight: 600; color: var(--text-light); }
-  .tax-config input { width: 70px; padding: 5px 8px; border: 1.5px solid var(--blue); border-radius: 6px; text-align: center; font-size: 14px; font-weight: bold; color: var(--blue); background: rgba(90,139,167,0.1); }
-  .tax-config input:focus { outline: none; border-color: var(--gold); color: var(--gold); }
-  .tax-config .tax-note { color: var(--text-light); font-style: italic; font-size: 12px; }
+/* categories */
+.cats{display:flex;flex-direction:column;gap:8px}
+.cat{background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.cat[data-open="true"]{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.cathead{display:grid;grid-template-columns:minmax(0,1fr) auto 18px;gap:4px 16px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:14px 16px;border-radius:12px}
+.cathead:hover{background:var(--sunk)}
+.catname{font-weight:600;font-size:15px}
+.catmeta{font-size:12.5px;color:var(--muted);grid-column:1}
+.cattotal{grid-row:1/span 2;grid-column:2;font-weight:600;font-size:16px;text-align:right}
+.cattotal small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+.chev{grid-row:1/span 2;grid-column:3;color:var(--faint);transition:transform .2s}
+.cat[data-open="true"] .chev{transform:rotate(90deg)}
+.share{grid-column:1/-1;height:3px;border-radius:2px;background:var(--sunk);overflow:hidden;margin-top:6px}
+.share span{display:block;height:100%;background:var(--accent);opacity:.75}
+.cat.empty .catname{color:var(--muted);font-weight:500}
+.catbody{padding:0 16px 14px;border-top:1px solid var(--line)}
 
-  .category { background: var(--navy); border-radius: 12px; margin-bottom: 16px; overflow: hidden; box-shadow: 0 2px 16px var(--shadow); border: 1px solid var(--border); }
-  .cat-header { background: linear-gradient(135deg, #0d1a27, var(--navy2)); padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none; border-bottom: 1px solid var(--border2); }
-  .cat-header:hover { background: linear-gradient(135deg, #131f2d, #1e3040); }
-  .cat-title { color: var(--blue); font-size: 15px; font-weight: bold; letter-spacing: 1.5px; text-transform: uppercase; font-family: Arial, sans-serif; }
-  .cat-right { display: flex; align-items: center; gap: 14px; }
-  .cat-total { color: var(--gold); font-family: Arial, sans-serif; font-size: 15px; font-weight: 700; }
-  .cat-toggle { color: var(--blue); font-size: 16px; transition: transform 0.2s; opacity: 0.7; }
-  .cat-toggle.open { transform: rotate(180deg); }
-  .cat-body { padding: 0 0 6px; }
-  .cat-body.collapsed { display: none; }
+.item{display:grid;grid-template-columns:96px minmax(0,1fr) auto 28px;grid-template-areas:"pill name math del";gap:8px 12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.item:last-of-type{border-bottom:0}
+.pill{grid-area:pill;justify-self:start;border:0;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;letter-spacing:.01em;min-width:78px}
+.pill[data-s="idea"]{background:var(--s-idea-bg);color:var(--s-idea)}
+.pill[data-s="estimate"]{background:var(--s-est-bg);color:var(--s-est)}
+.pill[data-s="booked"]{background:var(--s-book-bg);color:var(--s-book)}
+.pill[data-s="paid"]{background:var(--s-paid-bg);color:var(--s-paid)}
+.iname{grid-area:name;min-width:0;width:100%;border:1px solid transparent;background:transparent;border-radius:7px;padding:6px 8px;margin-left:-8px}
+.iname:hover{border-color:var(--line)}
+.iname:focus{border-color:var(--focus);background:var(--surface);outline:none}
+.math{grid-area:math;display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.box{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:7px;background:var(--surface);height:32px;padding:0 6px}
+.box:focus-within{border-color:var(--focus)}
+.box input{border:0;background:transparent;outline:none;text-align:right;height:30px;padding:0}
+.box.qty input{width:3.6ch}
+.box.cost input{width:7ch}
+.box .pre{color:var(--faint);font-size:13px;margin-right:2px}
+.x{color:var(--faint);font-size:13px}
+.pg{border:1px dashed var(--line);background:transparent;border-radius:7px;font-size:11.5px;color:var(--faint);padding:3px 6px;white-space:nowrap}
+.pg:hover{color:var(--ink);border-color:var(--muted)}
+.pg.on{border-style:solid;background:var(--accent-soft);color:var(--ink);border-color:transparent;font-size:12.5px;height:32px;padding:0 9px}
+.item:not(:hover):not(:focus-within) .pg:not(.on){opacity:0}
+@media (hover:none){.item .pg:not(.on){opacity:1!important}}
+.line{min-width:76px;text-align:right;font-weight:600}
+.line.zero{color:var(--faint);font-weight:400}
+.del{grid-area:del;border:0;background:transparent;color:var(--faint);width:28px;height:28px;border-radius:7px;font-size:15px}
+.del:hover{background:var(--sunk);color:var(--danger)}
+.item:not(:hover):not(:focus-within) .del{opacity:.35}
 
-  .col-headers { display: grid; grid-template-columns: 1fr 90px 110px 110px 36px; gap: 6px; padding: 6px 16px 5px; background: #0d1620; border-bottom: 1px solid var(--border2); }
-  .col-headers span { font-family: Arial, sans-serif; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--blue); text-align: right; }
-  .col-headers span:first-child { text-align: left; }
+.more{display:flex;align-items:center;gap:8px;background:none;border:0;color:var(--muted);font-size:13px;padding:10px 0 4px}
+.more:hover{color:var(--ink)}
+.more b{font-weight:600;color:var(--ink)}
+.addrow{display:flex;gap:8px;margin-top:10px}
+.addrow input{flex:1;min-width:0;border:1px dashed var(--line);background:transparent;border-radius:8px;padding:8px 10px}
+.addrow input:focus{border-style:solid;border-color:var(--focus);outline:none;background:var(--surface)}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 14px;font-weight:500}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.catfoot{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);font-size:13px;color:var(--muted)}
+.catfoot label{display:flex;gap:8px;align-items:center}
+.catfoot select,.catfoot input{border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:5px 8px;font-size:13px}
+.catfoot input{width:180px;max-width:100%}
+.linkbtn{background:none;border:0;color:var(--muted);font-size:13px;padding:4px 0;margin-left:auto}
+.linkbtn:hover{color:var(--danger)}
+.linkbtn.arm{color:var(--danger);font-weight:600}
+.catsums{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 16px;font-size:12.5px;color:var(--muted);padding-top:8px}
+.addcat{margin-top:14px}
 
-  .line-item { display: grid; grid-template-columns: 1fr 90px 110px 110px 36px; gap: 6px; padding: 7px 16px; align-items: center; border-bottom: 1px solid var(--border2); background: #162433; }
-  .line-item:last-child { border-bottom: none; }
-  .line-item:hover { background: #1a2e3b; }
-  .line-item input[type="text"] { font-family: Georgia, serif; font-size: 14px; border: none; border-bottom: 1px solid rgba(90,139,167,0.3); padding: 4px 6px; border-radius: 0; background: transparent; color: var(--text); width: 100%; min-width: 0; }
-  .line-item input[type="text"]:focus { outline: none; border-bottom-color: var(--gold); background: rgba(201,170,124,0.05); color: var(--text); }
-  .line-item input[type="number"] { font-family: Arial, sans-serif; font-size: 13px; border: none; border-bottom: 1px solid rgba(90,139,167,0.3); padding: 4px 4px; border-radius: 0; text-align: right; color: var(--text); width: 100%; min-width: 0; background: transparent; }
-  .line-item input[type="number"]:focus { outline: none; border-bottom-color: var(--gold); color: var(--text); }
-  .line-item .line-total { font-family: Arial, sans-serif; font-size: 13px; font-weight: 700; text-align: right; color: var(--gold); padding-right: 4px; white-space: nowrap; }
-  .line-item .del-btn { background: none; border: none; color: rgba(255,255,255,0.15); font-size: 15px; cursor: pointer; padding: 2px 4px; border-radius: 4px; line-height: 1; }
-  .line-item .del-btn:hover { color: var(--red); background: rgba(224,80,80,0.1); }
+/* weekend */
+.wk-note{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;color:var(--muted);font-size:14px;margin-bottom:22px}
+.wk-note b{color:var(--ink)}
+.draft{display:inline-block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:var(--s-est);background:var(--s-est-bg);padding:3px 8px;border-radius:999px;margin-bottom:6px}
+.day{margin-bottom:26px}
+.day h2{font-family:var(--display);font-weight:600;font-size:26px;margin:0 0 10px}
+.day ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--line);margin-left:6px}
+.day li{display:grid;grid-template-columns:104px minmax(0,1fr);gap:4px 16px;padding:10px 0 10px 18px;position:relative}
+.day li::before{content:"";position:absolute;left:-6px;top:16px;width:10px;height:10px;border-radius:50%;background:var(--surface);border:2px solid var(--accent)}
+.day .t{color:var(--muted);font-size:13px;padding-top:2px}
+.day .what{font-weight:500}
+.day .where{display:block;font-size:13px;color:var(--muted);font-weight:400}
 
-  .tax-pill {
-    position: relative; display: inline-block;
-  }
-  .tax-pill select {
-    font-size: 11px; font-weight: 700; font-family: Arial, sans-serif;
-    padding: 2px 20px 2px 8px;
-    border-radius: 4px;
-    border: 1px solid rgba(255,255,255,0.5);
-    background: #ffffff;
-    color: #1a2e3b;
-    cursor: pointer;
-    height: 22px;
-    outline: none;
-    -webkit-appearance: none;
-    appearance: none;
-  }
-  .tax-pill::after {
-    content: '▾';
-    position: absolute; right: 5px; top: 50%;
-    transform: translateY(-50%);
-    color: #1a2e3b; font-size: 10px;
-    pointer-events: none;
-  }
+/* notes */
+textarea.notes{width:100%;min-height:340px;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:16px;line-height:1.6;resize:vertical}
+textarea.notes:focus{outline:none;border-color:var(--focus)}
 
-  /* Custom dropdown — replaces native select on dark backgrounds */
-  .tax-badge {
-    position: relative; display: inline-block;
-    font-family: Arial, sans-serif; font-size: 11px; font-weight: 700;
-  }
-  .tax-badge-btn {
-    background: #0d1a27; color: var(--gold);
-    border: 1px solid rgba(201,170,124,0.4);
-    border-radius: 4px; padding: 2px 18px 2px 8px;
-    cursor: pointer; white-space: nowrap;
-    height: 22px; line-height: 18px;
-    display: inline-flex; align-items: center; gap: 4px;
-    font-weight: 700;
-  }
-  .tax-badge-btn::after { content: ' ▾'; font-size: 9px; color: var(--gold); }
-  .tax-badge-menu {
-    display: none; position: absolute; top: 24px; left: 0;
-    background: #ffffff; border: 1px solid #ccc; border-radius: 4px;
-    z-index: 999; min-width: 130px; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-  }
-  .tax-badge-menu.open { display: block; }
-  .tax-badge-item {
-    padding: 7px 12px; color: #1a2e3b; font-size: 12px;
-    cursor: pointer; white-space: nowrap;
-  }
-  .tax-badge-item:hover { background: #e8f0f8; }
-  .tax-badge-item.active { font-weight: 700; background: #ddeeff; }
-  .add-line-btn { font-family: Arial, sans-serif; font-size: 12px; color: var(--blue); background: none; border: 1px dashed rgba(90,139,167,0.4); border-radius: 5px; padding: 5px 12px; cursor: pointer; transition: all 0.15s; }
-  .add-line-btn:hover { background: rgba(90,139,167,0.12); border-style: solid; }
-  .del-cat-btn { font-family: Arial, sans-serif; font-size: 12px; color: var(--red); background: none; border: 1px dashed rgba(224,80,80,0.3); border-radius: 5px; padding: 5px 12px; cursor: pointer; }
-  .del-cat-btn:hover { background: rgba(224,80,80,0.08); border-style: solid; }
+/* states */
+.state{background:var(--surface);border:1px dashed var(--line);border-radius:14px;padding:36px 22px;text-align:center;color:var(--muted)}
+.state h2{font-family:var(--display);font-size:26px;color:var(--ink);margin:0 0 6px;font-weight:600}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 12px 10px 16px;display:flex;gap:14px;align-items:center;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.2);max-width:calc(100% - 32px);z-index:20}
+.toast button{background:transparent;border:1px solid currentColor;color:inherit;border-radius:7px;padding:4px 10px;font-weight:600}
+.ro input,.ro select,.ro textarea{pointer-events:none}
+.ro .del,.ro .addrow,.ro .addcat,.ro .linkbtn,.ro .pg:not(.on),.ro .stepper button{display:none}
 
-  .summary-section { background: var(--navy); border-radius: 12px; box-shadow: 0 2px 16px var(--shadow); border: 1px solid var(--border); overflow: hidden; margin-top: 30px; }
-  .summary-header { background: linear-gradient(135deg, #0d1a27, var(--navy2)); padding: 14px 20px; color: var(--blue); font-family: Arial, sans-serif; font-size: 15px; font-weight: bold; letter-spacing: 1.5px; text-transform: uppercase; border-bottom: 1px solid var(--border); }
-  .summary-table { width: 100%; border-collapse: collapse; font-family: Arial, sans-serif; font-size: 14px; }
-  .summary-table tr { border-bottom: 1px solid var(--border2); }
-  .summary-table td { padding: 10px 20px; color: var(--text); }
-  .summary-table td:last-child { text-align: right; font-weight: 600; color: var(--gold); }
-  .summary-table .tax-row td { color: var(--text-light); font-style: italic; }
-  .summary-table .total-row { background: rgba(90,139,167,0.08); }
-  .summary-table .total-row td { font-size: 15px; font-weight: bold; color: var(--text); }
-  .summary-table .total-row td:last-child { color: var(--gold); font-size: 17px; }
-  .summary-table .grand-row { background: linear-gradient(135deg, rgba(201,170,124,0.15), rgba(90,139,167,0.15)); border-top: 2px solid rgba(201,170,124,0.4); }
-  .summary-table .grand-row td { color: var(--gold); font-size: 17px; font-weight: bold; padding: 16px 20px; }
-  .summary-table .grand-row td:last-child { color: var(--gold); font-size: 22px; }
-
-  .notes-area { background: var(--navy); border-radius: 12px; border: 1px solid var(--border); padding: 16px 20px; margin-top: 20px; }
-  .notes-area label { display: block; font-family: Arial, sans-serif; font-size: 13px; font-weight: 600; color: var(--text-light); margin-bottom: 8px; letter-spacing: 0.5px; text-transform: uppercase; }
-  .notes-area textarea { width: 100%; min-height: 80px; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-family: Georgia, serif; font-size: 14px; color: var(--text); resize: vertical; background: rgba(0,0,0,0.2); }
-  .notes-area textarea:focus { outline: none; border-color: var(--blue); }
-
-  #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px); background: #1a2e3b; border: 1px solid var(--border); color: #fff; padding: 12px 24px; border-radius: 8px; font-family: Arial, sans-serif; font-size: 14px; transition: transform 0.3s; z-index: 9999; pointer-events: none; }
-  #toast.show { transform: translateX(-50%) translateY(0); }
-  #toast.success { background: #0d2a1e; border-color: rgba(76,202,128,0.5); color: #4cca80; }
-  #toast.error { background: #2a0d0d; border-color: rgba(224,80,80,0.5); color: var(--red); }
-
-  @media (max-width: 600px) {
-    .line-item { grid-template-columns: 1fr 60px 85px 85px 28px; gap: 3px; }
-    .col-headers { grid-template-columns: 1fr 60px 85px 85px 28px; gap: 3px; }
-    .controls { flex-direction: column; align-items: flex-start; }
-  }
+@media (max-width:640px){
+  .summary{grid-template-columns:1fr;padding:18px}
+  .item{grid-template-columns:auto minmax(0,1fr) 28px;grid-template-areas:"name name del" "pill math math"}
+  .iname{margin-left:-8px}
+  .legend{grid-template-columns:1fr}
+  .day li{grid-template-columns:1fr;gap:0}
+  .catfoot .linkbtn{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}.theme-toggle button:active{transform:none}}
 </style>
 </head>
 <body>
 
-<div class="header">
-  <h1><span>Reili Bullis</span> &amp; <span>Chris Taplin</span></h1>
-  <p>Wedding Budget Planner &nbsp;·&nbsp; Shared by Stan &amp; Reili</p>
+<div class="wrap" id="app">
+  <header class="top">
+    <div>
+      <h1 class="names">Reili Bullis<span class="amp">&amp;</span>Chris Taplin</h1>
+      <p class="when"><b>Saturday, May 8, 2027</b> · Cañon City, Colorado ·<span id="countdown"></span></p>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle" role="group" aria-label="Theme">
+        <button type="button" id="theme-paper" class="on">Paper</button>
+        <button type="button" id="theme-dark">Dark</button>
+      </div>
+      <div class="savestate" id="savestate" data-s="loading" role="status">Loading…</div>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Sections">
+    <a href="#budget" data-tab="budget">Budget</a>
+    <a href="#agenda" data-tab="agenda">Agenda</a>
+    <a href="#notes" data-tab="notes">Notes</a>
+  </nav>
+
+  <section id="view-budget" data-view="budget">
+    <div id="budget-root">
+      <div class="state"><h2>Loading the budget…</h2><p>Pulling in the latest numbers.</p></div>
+    </div>
+  </section>
+
+  <section id="view-weekend" data-view="agenda" hidden>
+    <div class="wk-note">
+      <span class="draft">Draft · not on a guest site</span><br>
+      From Reili’s voice memos. <b>Friday times are windows</b>, not a clock. No hotel cocktail hour after the ceremony. Reception is at the Annex. Saturday after 6:30 is the order of events, not exact times.
+    </div>
+    <div id="weekend-root"></div>
+  </section>
+
+  <section id="view-notes" data-view="notes" hidden>
+    <p class="hint" style="margin-top:0">Vendor contacts, decisions, things to ask about. Saves as you type, and you both see the same notes.</p>
+    <textarea class="notes" id="notes" placeholder="e.g. Photographer deposit due Jan 15 — ask about second shooter"></textarea>
+  </section>
 </div>
-
-<div class="controls">
-  <div class="controls-left">
-    <button class="btn btn-gold" onclick="saveToCloud()">☁ Save to Cloud</button>
-    <button class="btn btn-sage" onclick="loadFromCloud()">↓ Load from Cloud</button>
-    <span class="status-msg" id="status-msg">Loading…</span>
-  </div>
-  <div class="controls-right">
-    <button class="btn btn-outline" onclick="addCategory()">+ Add Category</button>
-  </div>
-</div>
-
-<div class="grand-total-bar">
-  <div class="label">Total Wedding Budget</div>
-  <div>
-    <div class="amount" id="grand-total-display">$0</div>
-    <div class="sub" id="grand-total-sub">incl. tax &amp; gratuity</div>
-  </div>
-</div>
-
-<div class="content">
-
-  <div class="attendee-card">
-    <label>👥 Number of Guests:</label>
-    <input type="number" id="attendees" min="0" value="0" oninput="recalc()">
-    <span class="note">Used for per-head F&amp;B line items</span>
-  </div>
-
-  <div class="tax-config">
-    <label>Sales Tax %:</label>
-    <input type="number" id="tax-rate" value="8.5" step="0.1" min="0" oninput="recalc()">
-    <label style="margin-left:10px;">Gratuity %:</label>
-    <input type="number" id="grat-rate" value="20" step="0.5" min="0" oninput="recalc()">
-    <span class="tax-note">Gratuity applies to Food &amp; Beverage only. All other taxable categories get sales tax only.</span>
-  </div>
-
-  <div id="categories-container"></div>
-
-  <div class="summary-section">
-    <div class="summary-header">📋 Budget Summary</div>
-    <table class="summary-table"><tbody id="summary-body"></tbody></table>
-  </div>
-
-  <div class="notes-area" style="margin-top:20px;">
-    <label>📝 Notes &amp; Reminders</label>
-    <textarea id="notes-field" placeholder="Wedding date, venue contacts, vendor notes, to-do reminders..."></textarea>
-  </div>
-
-</div>
-
-<div id="toast"></div>
+<div id="toast-host"></div>
 
 <script>
-// ─── CONSTANTS ────────────────────────────────────────────────────────────────
-const KV_KEY = 'reili-wedding';
-const API    = '/api/planner/bundle';
-
-let categories = [];
-let _catIdSeq  = 0;
-let _itemIdSeq = 0;
-function newCatId()  { return 'c' + (++_catIdSeq); }
-function newItemId() { return 'i' + (++_itemIdSeq); }
-
-// ─── DEFAULT CATEGORIES ───────────────────────────────────────────────────────
-// taxable: 'tax' = sales tax only | 'taxgrat' = tax + gratuity | 'none' = no markup
-const DEFAULTS = [
-  {
-    name: 'VENUE & RENTALS', taxable: 'tax', items: [
-      { name: 'Ceremony Venue / Site Fee',           qty: 1, unitCost: 0 },
-      { name: 'Reception Venue Rental',              qty: 1, unitCost: 0 },
-      { name: 'Rehearsal Dinner Space',              qty: 1, unitCost: 0 },
-      { name: 'Tent / Canopy Rental',                qty: 1, unitCost: 0 },
-      { name: 'Tables (if not included)',            qty: 0, unitCost: 0 },
-      { name: 'Chairs / Chair Covers (if not incl)',qty: 0, unitCost: 0 },
-      { name: 'China / Glassware / Flatware Rental', qty: 0, unitCost: 0 },
-      { name: 'Venue Setup / Breakdown Fee',         qty: 1, unitCost: 0 },
-      { name: 'Parking / Valet',                     qty: 1, unitCost: 0 },
-      { name: 'Generator / Power Rental',            qty: 1, unitCost: 0 },
-      { name: 'Coat Check',                          qty: 1, unitCost: 0 },
-    ]
-  },
-  {
-    name: 'FOOD & BEVERAGE', taxable: 'taxgrat', items: [
-      { name: 'Catering — Per Head',                 qty: 0, unitCost: 0 },
-      { name: 'Rehearsal Dinner — Per Head',         qty: 0, unitCost: 0 },
-      { name: 'Cocktail Hour Appetizers',            qty: 1, unitCost: 0 },
-      { name: 'Wedding Cake',                        qty: 1, unitCost: 0 },
-      { name: 'Cake Cutting Fee',                    qty: 1, unitCost: 0 },
-      { name: 'Groom\'s Cake',                       qty: 1, unitCost: 0 },
-      { name: 'Late Night Snack / Dessert Bar',      qty: 1, unitCost: 0 },
-      { name: 'Open Bar — Per Head',                 qty: 0, unitCost: 0 },
-      { name: 'Champagne Toast',                     qty: 0, unitCost: 0 },
-      { name: 'Non-Alcoholic Beverages',             qty: 1, unitCost: 0 },
-      { name: 'Coffee / Tea Station',                qty: 1, unitCost: 0 },
-      { name: 'Vendor Meals',                        qty: 0, unitCost: 0 },
-      { name: 'Post-Wedding Brunch',                 qty: 0, unitCost: 0 },
-    ]
-  },
-  {
-    name: 'HOTEL ROOMS', taxable: 'tax', items: [
-      { name: 'Bridal Suite (nights)',               qty: 1, unitCost: 0 },
-      { name: 'Honeymoon Suite Night-Of',            qty: 1, unitCost: 0 },
-      { name: 'Guest Room Block (rooms × nights)',   qty: 1, unitCost: 0 },
-      { name: 'Groomsmen Rooms',                     qty: 1, unitCost: 0 },
-      { name: 'Family Rooms',                        qty: 1, unitCost: 0 },
-      { name: 'Out-of-Town Guest Welcome Bags',      qty: 0, unitCost: 0 },
-    ]
-  },
-  {
-    name: 'FLOWERS & FLORAL', taxable: 'tax', items: [
-      { name: 'Bridal Bouquet',                      qty: 1, unitCost: 0 },
-      { name: 'Toss Bouquet',                        qty: 1, unitCost: 0 },
-      { name: 'Bridesmaid Bouquets',                 qty: 0, unitCost: 0 },
-      { name: 'Boutonnieres',                        qty: 0, unitCost: 0 },
-      { name: 'Corsages (mothers / grandmothers)',   qty: 0, unitCost: 0 },
-      { name: 'Ceremony Arch / Altar Florals',       qty: 1, unitCost: 0 },
-      { name: 'Aisle Pew / Aisle Flowers',           qty: 0, unitCost: 0 },
-      { name: 'Reception Centerpieces',              qty: 0, unitCost: 0 },
-      { name: 'Head Table Florals',                  qty: 1, unitCost: 0 },
-      { name: 'Cake Florals',                        qty: 1, unitCost: 0 },
-      { name: 'Flower Girl Crown / Petals',          qty: 1, unitCost: 0 },
-      { name: 'Floral Delivery & Setup Fee',         qty: 1, unitCost: 0 },
-    ]
-  },
-  {
-    name: 'ATTIRE & BEAUTY', taxable: 'tax', items: [
-      { name: 'Wedding Dress',                       qty: 1, unitCost: 0 },
-      { name: 'Dress Alterations',                   qty: 1, unitCost: 0 },
-      { name: 'Dress Preservation / Cleaning',       qty: 1, unitCost: 0 },
-      { name: 'Veil',                                qty: 1, unitCost: 0 },
-      { name: 'Bridal Jewelry / Accessories',        qty: 1, unitCost: 0 },
-      { name: 'Bridal Shoes',                        qty: 1, unitCost: 0 },
-      { name: 'Rehearsal Dinner Outfit',             qty: 1, unitCost: 0 },
-      { name: 'Getting-Ready / Brunch Outfit',       qty: 1, unitCost: 0 },
-      { name: 'Bridesmaids Dresses',                 qty: 0, unitCost: 0 },
-      { name: 'Flower Girl Dress',                   qty: 1, unitCost: 0 },
-      { name: 'Groom Suit / Tux',                    qty: 1, unitCost: 0 },
-      { name: 'Groomsmen Attire',                    qty: 0, unitCost: 0 },
-      { name: 'Ring Bearer Outfit',                  qty: 1, unitCost: 0 },
-      { name: 'Father of Bride Attire',              qty: 1, unitCost: 0 },
-      { name: 'Bridal Hair (day-of)',                qty: 1, unitCost: 0 },
-      { name: 'Bridal Makeup (day-of)',              qty: 1, unitCost: 0 },
-      { name: 'Hair Trial',                          qty: 1, unitCost: 0 },
-      { name: 'Makeup Trial',                        qty: 1, unitCost: 0 },
-      { name: 'Bridesmaids Hair & Makeup',           qty: 0, unitCost: 0 },
-      { name: 'Manicure / Pedicure',                 qty: 1, unitCost: 0 },
-      { name: 'Spray Tan',                           qty: 1, unitCost: 0 },
-    ]
-  },
-  {
-    name: 'CEREMONY', taxable: 'none', items: [
-      { name: 'Officiant / Pastor Stipend',          qty: 1, unitCost: 0 },
-      { name: 'Church / Ceremony Site Donation',     qty: 1, unitCost: 0 },
-      { name: 'Marriage License',                    qty: 1, unitCost: 0 },
-      { name: 'Bride\'s Wedding Ring',               qty: 1, unitCost: 0 },
-      { name: 'Groom\'s Wedding Ring',               qty: 1, unitCost: 0 },
-      { name: 'Ring Pillow',                         qty: 1, unitCost: 0 },
-      { name: 'Flower Girl Basket',                  qty: 1, unitCost: 0 },
-      { name: 'Unity Candle / Sand / Other',         qty: 1, unitCost: 0 },
-      { name: 'Ceremony Programs',                   qty: 0, unitCost: 0 },
-      { name: 'Pre-Marital Counseling',              qty: 1, unitCost: 0 },
-    ]
-  },
-  {
-    name: 'ENTERTAINMENT', taxable: 'tax', items: [
-      { name: 'Band',                                qty: 1, unitCost: 0 },
-      { name: 'DJ',                                  qty: 1, unitCost: 0 },
-      { name: 'Ceremony Musician(s)',                qty: 1, unitCost: 0 },
-      { name: 'Cocktail Hour Music',                 qty: 1, unitCost: 0 },
-      { name: 'Sound System / AV Rental',            qty: 1, unitCost: 0 },
-      { name: 'Microphone / PA for Ceremony',        qty: 1, unitCost: 0 },
-      { name: 'Photo Booth',                         qty: 1, unitCost: 0 },
-      { name: 'Live Painter',                        qty: 1, unitCost: 0 },
-      { name: 'Caricature Artist',                   qty: 1, unitCost: 0 },
-      { name: 'Lighting (uplighting, dance floor)',  qty: 1, unitCost: 0 },
-      { name: 'Fireworks / Sparkler Send-Off',       qty: 1, unitCost: 0 },
-    ]
-  },
-  {
-    name: 'PHOTOGRAPHY & VIDEO', taxable: 'tax', items: [
-      { name: 'Photographer',                        qty: 1, unitCost: 0 },
-      { name: 'Second Shooter',                      qty: 1, unitCost: 0 },
-      { name: 'Videographer',                        qty: 1, unitCost: 0 },
-      { name: 'Drone Footage',                       qty: 1, unitCost: 0 },
-      { name: 'Engagement Session',                  qty: 1, unitCost: 0 },
-      { name: 'Bridal Portrait Session',             qty: 1, unitCost: 0 },
-      { name: 'Photo Albums / Prints',               qty: 1, unitCost: 0 },
-      { name: 'Photo Delivery / Digital Gallery',    qty: 1, unitCost: 0 },
-    ]
-  },
-  {
-    name: 'INVITATIONS & STATIONERY', taxable: 'tax', items: [
-      { name: 'Save-the-Dates',                      qty: 0, unitCost: 0 },
-      { name: 'Invitations (per set)',               qty: 0, unitCost: 0 },
-      { name: 'RSVP Cards',                          qty: 0, unitCost: 0 },
-      { name: 'Envelope Addressing / Calligraphy',   qty: 0, unitCost: 0 },
-      { name: 'Postage — Save-the-Dates',            qty: 0, unitCost: 0 },
-      { name: 'Postage — Invitations',               qty: 0, unitCost: 0 },
-      { name: 'Postage — RSVP Return',               qty: 0, unitCost: 0 },
-      { name: 'Menu Cards',                          qty: 0, unitCost: 0 },
-      { name: 'Place Cards / Escort Cards',          qty: 0, unitCost: 0 },
-      { name: 'Seating Chart',                       qty: 1, unitCost: 0 },
-      { name: 'Thank You Cards',                     qty: 0, unitCost: 0 },
-      { name: 'Thank You Card Postage',              qty: 0, unitCost: 0 },
-      { name: 'Wedding Website (premium)',           qty: 1, unitCost: 0 },
-    ]
-  },
-  {
-    name: 'DÉCOR & LINENS', taxable: 'tax', items: [
-      { name: 'Table Linens (per table)',            qty: 0, unitCost: 0 },
-      { name: 'Napkins',                             qty: 0, unitCost: 0 },
-      { name: 'Chair Sashes / Covers',               qty: 0, unitCost: 0 },
-      { name: 'Candles / Votives',                   qty: 1, unitCost: 0 },
-      { name: 'Welcome Sign',                        qty: 1, unitCost: 0 },
-      { name: 'Directional / Bar / Menu Signs',      qty: 1, unitCost: 0 },
-      { name: 'Table Numbers',                       qty: 0, unitCost: 0 },
-      { name: 'Aisle Runner',                        qty: 1, unitCost: 0 },
-      { name: 'Arch / Backdrop Rental',              qty: 1, unitCost: 0 },
-      { name: 'Lounge Furniture Rental',             qty: 1, unitCost: 0 },
-      { name: 'Patio Heaters',                       qty: 0, unitCost: 0 },
-      { name: 'String Lights / Edison Bulbs',        qty: 1, unitCost: 0 },
-      { name: 'Guest Book + Pen',                    qty: 1, unitCost: 0 },
-      { name: 'Miscellaneous DIY Décor',             qty: 1, unitCost: 0 },
-    ]
-  },
-  {
-    name: 'GIFTS & FAVORS', taxable: 'tax', items: [
-      { name: 'Guest Favors (per guest)',            qty: 0, unitCost: 0 },
-      { name: 'Favor Packaging / Display',           qty: 1, unitCost: 0 },
-      { name: 'Bridesmaid Gifts',                    qty: 0, unitCost: 0 },
-      { name: 'Groomsmen Gifts',                     qty: 0, unitCost: 0 },
-      { name: 'Gift from Groom to Bride',            qty: 1, unitCost: 0 },
-      { name: 'Gift from Bride to Groom',            qty: 1, unitCost: 0 },
-      { name: 'Parents Gifts (both sides)',          qty: 1, unitCost: 0 },
-      { name: 'Flower Girl / Ring Bearer Gifts',     qty: 1, unitCost: 0 },
-    ]
-  },
-  {
-    name: 'TRANSPORTATION', taxable: 'tax', items: [
-      { name: 'Bridal Car / Limo',                   qty: 1, unitCost: 0 },
-      { name: 'Guest Shuttle (ceremony → reception)',qty: 1, unitCost: 0 },
-      { name: 'Guest Shuttle (reception → hotels)',  qty: 1, unitCost: 0 },
-      { name: 'Bridal Party Transportation',         qty: 1, unitCost: 0 },
-      { name: 'Getaway Car / Send-Off Vehicle',      qty: 1, unitCost: 0 },
-      { name: 'Parking / Valet',                     qty: 1, unitCost: 0 },
-      { name: 'Fuel / Tips for Drivers',             qty: 1, unitCost: 0 },
-    ]
-  },
-  {
-    name: 'PRE-WEDDING EVENTS', taxable: 'tax', items: [
-      { name: 'Engagement Party',                    qty: 1, unitCost: 0 },
-      { name: 'Engagement Photo Session',            qty: 1, unitCost: 0 },
-      { name: 'Bridal Shower',                       qty: 1, unitCost: 0 },
-      { name: 'Bachelorette Party',                  qty: 1, unitCost: 0 },
-      { name: 'Bachelor Party',                      qty: 1, unitCost: 0 },
-      { name: 'Rehearsal Dinner (venue + food)',     qty: 1, unitCost: 0 },
-      { name: 'Day-After Brunch',                    qty: 0, unitCost: 0 },
-    ]
-  },
-  {
-    name: 'WEDDING PLANNER & ADMIN', taxable: 'tax', items: [
-      { name: 'Full-Service Wedding Planner',        qty: 1, unitCost: 0 },
-      { name: 'Day-Of / Month-Of Coordinator',       qty: 1, unitCost: 0 },
-      { name: 'Wedding Insurance',                   qty: 1, unitCost: 0 },
-      { name: 'Vendor Contract Review',              qty: 1, unitCost: 0 },
-    ]
-  },
-  {
-    name: 'HONEYMOON', taxable: 'none', items: [
-      { name: 'Flights',                             qty: 1, unitCost: 0 },
-      { name: 'Hotel / Resort (nights)',             qty: 1, unitCost: 0 },
-      { name: 'Activities / Excursions',             qty: 1, unitCost: 0 },
-      { name: 'Dining',                              qty: 1, unitCost: 0 },
-      { name: 'Spending / Shopping',                 qty: 1, unitCost: 0 },
-      { name: 'Travel Insurance',                    qty: 1, unitCost: 0 },
-    ]
-  },
-  {
-    name: 'VENDOR GRATUITIES & TIPS', taxable: 'none', items: [
-      { name: 'Caterer / Banquet Staff Tips',        qty: 1, unitCost: 0 },
-      { name: 'Bartender Tips',                      qty: 1, unitCost: 0 },
-      { name: 'DJ / Band Tips',                      qty: 1, unitCost: 0 },
-      { name: 'Photographer / Videographer Tips',    qty: 1, unitCost: 0 },
-      { name: 'Hair & Makeup Tips',                  qty: 1, unitCost: 0 },
-      { name: 'Florist Tip',                         qty: 1, unitCost: 0 },
-      { name: 'Driver / Transportation Tips',        qty: 1, unitCost: 0 },
-      { name: 'Officiant Tip',                       qty: 1, unitCost: 0 },
-      { name: 'Venue / Coordinator Staff Tips',      qty: 1, unitCost: 0 },
-    ]
-  },
-  {
-    name: 'CONTINGENCY & MISC', taxable: 'tax', items: [
-      { name: 'Contingency Fund (unexpected)',       qty: 1, unitCost: 0 },
-      { name: 'Overtime Charges (venue / vendors)',  qty: 1, unitCost: 0 },
-      { name: 'Alterations Overrun',                 qty: 1, unitCost: 0 },
-      { name: 'Last-Minute Supplies',                qty: 1, unitCost: 0 },
-      { name: 'Vendor Audition / Trial Costs',       qty: 1, unitCost: 0 },
-    ]
-  },
+(function(){
+function setTheme(t){
+  if(t!=="paper"&&t!=="dark")t="paper";
+  document.documentElement.setAttribute("data-theme",t);
+  try{localStorage.setItem("rw-theme",t)}catch(e){}
+  var p=document.getElementById("theme-paper"), d=document.getElementById("theme-dark");
+  if(p)p.classList.toggle("on",t==="paper");
+  if(d)d.classList.toggle("on",t==="dark");
+}
+document.getElementById("theme-paper").addEventListener("click",()=>setTheme("paper"));
+document.getElementById("theme-dark").addEventListener("click",()=>setTheme("dark"));
+setTheme((function(){try{return localStorage.getItem("rw-theme")}catch(e){return "paper"}})()||"paper");
+const WEEKEND=[
+ {day:"Friday, May 7",items:[
+  ["All day","Guests arrive at the hotel","Hotel St. Cloud"],
+  ["Friday","Reili selling things at Ellen’s","Name the shop if this is wrong."],
+  ["1:00–3:00p","Rehearsal","Friday afternoon"],
+  ["Afternoon","Cocktails in the lobby","Hotel St. Cloud"],
+  ["Evening","Cocktails in the War Room",""],
+  ["Evening","Rehearsal dinner","1887"],
+  ["After cocktails","Other guests: Fremont Provisions or dinner on their own",""]]},
+ {day:"Saturday, May 8",items:[
+  ["Morning","Breakfast and coffee","Standard Oil Coffee Co."],
+  ["Midday","Lunch on their own",""],
+  ["4:30p","Guests arrive at the Abbey","Ask everyone to be there by 4:30."],
+  ["5:00–5:45p","Ceremony","The Abbey. No stand-around drinks after."],
+  ["6:00p","Guests at the Annex","Everybody leaves the ceremony and goes to the venue."],
+  ["6:30p","Bride and groom at the Annex",""],
+  ["Then","First dance · father–daughter · mother–son","Annex"],
+  ["~7:15p","Dinner","Annex"],
+  ["Then","Speeches",""],
+  ["Then","Music",""]]}
 ];
+const STATUS=["idea","estimate","booked","paid"];
+const SLABEL={idea:"Idea",estimate:"Estimate",booked:"Booked",paid:"Paid"};
+const TAXLABEL={tax:"+ sales tax",taxgrat:"+ tax on food and service",none:"no tax"};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=n=>"$"+Math.round(n).toLocaleString("en-US");
+const num=v=>{const n=parseFloat(String(v).replace(/[^0-9.\-]/g,""));return isFinite(n)?n:0};
 
-// ─── INIT ─────────────────────────────────────────────────────────────────────
-window.addEventListener('DOMContentLoaded', () => { loadFromCloud(); });
+let state=null, docRef=null, canWrite=true, dirty=false, saving=false, again=false, saveTimer=null, pendingRemote=null, lastJSON="";
+const open=new Set(), showAll=new Set();
+try{(JSON.parse(localStorage.getItem("rw-open")||"[]")).forEach(x=>open.add(x))}catch(e){}
+const rememberOpen=()=>{try{localStorage.setItem("rw-open",JSON.stringify([...open]))}catch(e){}};
 
-function buildFromDefaults() {
-  _catIdSeq = 0; _itemIdSeq = 0;
-  categories = DEFAULTS.map(d => ({
-    id: newCatId(), name: d.name, taxable: d.taxable, collapsed: true,
-    items: d.items.map(it => ({ id: newItemId(), name: it.name, qty: it.qty, unitCost: it.unitCost }))
-  }));
-  // Expand first three by default
-  if (categories[0]) categories[0].collapsed = false;
-  if (categories[1]) categories[1].collapsed = false;
+/* ---------- math ---------- */
+const qtyOf=i=>i.perGuest?num(state.guests):num(i.qty);
+const lineOf=i=>qtyOf(i)*num(i.cost);
+function catCalc(c){
+  const sub=c.items.reduce((a,i)=>a+lineOf(i),0);
+  const grat=c.tax==="taxgrat"?sub*num(state.gratRate)/100:0;
+  /* Catered F&B: service charge is taxable. Tax sits on food + service, not food alone. */
+  const taxBase=c.tax==="taxgrat"?sub+grat:sub;
+  const tax=c.tax!=="none"?taxBase*num(state.taxRate)/100:0;
+  return {sub,tax,grat,total:sub+tax+grat};
+}
+function totals(){
+  let sub=0,tax=0,grat=0; const by={idea:0,estimate:0,booked:0,paid:0};
+  state.categories.forEach(c=>{const k=catCalc(c);sub+=k.sub;tax+=k.tax;grat+=k.grat;
+    const f=k.sub?k.total/k.sub:1; c.items.forEach(i=>{by[i.status||"estimate"]+=lineOf(i)*f})});
+  return {sub,tax,grat,total:sub+tax+grat,by};
 }
 
-// ─── RENDER ───────────────────────────────────────────────────────────────────
-function render() {
-  const container = document.getElementById('categories-container');
-  container.innerHTML = '';
-  categories.forEach(cat => container.appendChild(renderCategory(cat)));
-  recalc();
+/* ---------- countdown ---------- */
+(function(){const d=Math.ceil((new Date(2027,4,8)-new Date(new Date().toDateString()))/864e5);
+  $("#countdown").textContent=d>1?d+" days to go":d===1?"tomorrow":d===0?"today!":"married!"})();
+
+/* ---------- tabs ---------- */
+function route(){let t=(location.hash||"#budget").slice(1);if(t==="weekend")t="agenda";const v=["budget","agenda","notes"].includes(t)?t:"budget";
+  document.querySelectorAll("[data-view]").forEach(s=>s.hidden=s.dataset.view!==v);
+  document.querySelectorAll("[data-tab]").forEach(a=>{if(a.dataset.tab===v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});}
+addEventListener("hashchange",route); route();
+
+/* ---------- weekend ---------- */
+$("#weekend-root").innerHTML=WEEKEND.map(d=>`<div class="day"><h2>${esc(d.day)}</h2><ol>${d.items.map(([t,w,x])=>`<li><span class="t">${esc(t)}</span><span class="what">${esc(w)}${x?`<span class="where">${esc(x)}</span>`:""}</span></li>`).join("")}</ol></div>`).join("");
+
+/* ---------- render ---------- */
+function setSave(s,txt){const el=$("#savestate");el.dataset.s=s;el.textContent=txt}
+function renderState(title,body){$("#budget-root").innerHTML=`<div class="state"><h2>${esc(title)}</h2><p>${esc(body)}</p></div>`}
+
+function itemRow(c,i){
+  const l=lineOf(i);
+  const qty=i.perGuest
+    ? `<button class="pg on" data-act="pg" title="Follows the guest count. Click to set your own number.">× <span data-guests>${esc(state.guests)}</span> guests</button>`
+    : `<button class="pg" data-act="pg" title="Tie this to the guest count">per guest</button><span class="box qty"><input data-f="qty" inputmode="decimal" aria-label="Quantity" value="${esc(i.qty)}"></span>`;
+  return `<div class="item" data-cat="${c.id}" data-item="${i.id}">
+    <button class="pill" data-act="status" data-s="${i.status}" title="Click to change: Idea → Estimate → Booked → Paid">${SLABEL[i.status]}</button>
+    <input class="iname" data-f="name" aria-label="Item name" value="${esc(i.name)}">
+    <div class="math">${qty}<span class="x">×</span><span class="box cost"><span class="pre">$</span><input data-f="cost" inputmode="decimal" aria-label="Cost each" value="${esc(i.cost)}"></span><output class="line num${l?"":" zero"}" data-line>${money(l)}</output></div>
+    <button class="del" data-act="del" aria-label="Remove ${esc(i.name)}" title="Remove">✕</button>
+  </div>`;
 }
 
-function renderCategory(cat) {
-  const div = document.createElement('div');
-  div.className = 'category';
-  div.id = 'cat-' + cat.id;
+function catBlock(c,grand){
+  const k=catCalc(c), isOpen=open.has(c.id);
+  const shown=i=>lineOf(i)>0||i.status!=="idea";
+  const priced=c.items.filter(shown), unpriced=c.items.filter(i=>!shown(i));
+  const np=c.items.filter(i=>lineOf(i)>0).length, nu=c.items.length-np;
+  const meta=[np?`${np} priced`:"", nu?`${nu} not priced yet`:"", TAXLABEL[c.tax]].filter(Boolean).join(" · ");
+  let body="";
+  if(isOpen){
+    const all=showAll.has(c.id)||!priced.length;
+    const rows=(all?c.items:priced).map(i=>itemRow(c,i)).join("");
+    body=`<div class="catbody">${rows}
+      ${!all&&unpriced.length?`<button class="more" data-act="more">+ Show <b>${unpriced.length}</b> more idea${unpriced.length>1?"s":""} without a price yet</button>`:""}
+      ${all&&priced.length&&unpriced.length?`<button class="more" data-act="less">Hide items without a price</button>`:""}
+      <div class="catsums num" data-catsums>${catSums(c,k)}</div>
+      <form class="addrow" data-act="additem"><input name="n" placeholder="Add an item to ${esc(c.name)}…" aria-label="New item name"><button class="btn" type="submit">Add</button></form>
+      <div class="catfoot">
+        <label>Name <input data-f="catname" value="${esc(c.name)}" aria-label="Category name"></label>
+        <label>Tax <select data-f="cattax" aria-label="Tax for this category">
+          <option value="tax"${c.tax==="tax"?" selected":""}>Sales tax</option>
+          <option value="taxgrat"${c.tax==="taxgrat"?" selected":""}>Sales tax on food + service charge</option>
+          <option value="none"${c.tax==="none"?" selected":""}>No tax</option></select></label>
+        <button class="linkbtn" data-act="delcat" type="button">Remove category</button>
+      </div></div>`;
+  }
+  const pct=grand?k.total/grand*100:0;
+  return `<div class="cat${k.total?"":" empty"}" data-cat="${c.id}" data-open="${isOpen}">
+    <button class="cathead" data-act="toggle" aria-expanded="${isOpen}">
+      <span class="catname">${esc(c.name)}</span>
+      <span class="catmeta" data-catmeta>${esc(meta)}</span>
+      <span class="cattotal num"><span data-cattotal>${money(k.total)}</span><small data-catpct>${k.total?Math.round(pct)+"% of total":"—"}</small></span>
+      <span class="chev" aria-hidden="true">›</span>
+      <span class="share"><span data-catshare style="width:${pct.toFixed(1)}%"></span></span>
+    </button>${body}</div>`;
+}
+function catSums(c,k){
+  const p=[`Items ${money(k.sub)}`];
+  if(k.grat)p.push(`Service ${money(k.grat)}`);
+  if(k.tax)p.push(`Tax ${money(k.tax)}`);
+  p.push(`<b style="color:var(--ink)">Total ${money(k.total)}</b>`);
+  return p.join("<span aria-hidden='true'>·</span>");
+}
 
-  const taxOptions = [
-    {v:'tax',     l:'Tax only'},
-    {v:'taxgrat', l:'Tax + Gratuity'},
-    {v:'none',    l:'No markup'},
-  ].map(o => `<option value="${o.v}" ${cat.taxable===o.v?'selected':''}>${o.l}</option>`).join('');
-
-  div.innerHTML = `
-    <div class="cat-header" onclick="toggleCat('${cat.id}')">
-      <div style="display:flex;align-items:center;gap:12px;">
-        <span class="cat-title">${escHtml(cat.name)}</span>
-        <div class="tax-badge" id="taxbadge-${cat.id}">
-          <button class="tax-badge-btn" onclick="event.stopPropagation();toggleTaxMenu('${cat.id}')" id="taxbtn-${cat.id}">${{tax:'Tax only',taxgrat:'Tax + Gratuity',none:'No markup'}[cat.taxable]||'Tax only'}</button>
-          <div class="tax-badge-menu" id="taxmenu-${cat.id}">
-            <div class="tax-badge-item${cat.taxable==='tax'?' active':''}" onclick="event.stopPropagation();pickTax('${cat.id}','tax')">Tax only</div>
-            <div class="tax-badge-item${cat.taxable==='taxgrat'?' active':''}" onclick="event.stopPropagation();pickTax('${cat.id}','taxgrat')">Tax + Gratuity</div>
-            <div class="tax-badge-item${cat.taxable==='none'?' active':''}" onclick="event.stopPropagation();pickTax('${cat.id}','none')">No markup</div>
-          </div>
-        </div>
-      </div>
-      <div class="cat-right">
-        <span class="cat-total" id="cat-total-${cat.id}">$0</span>
-        <span class="cat-toggle ${cat.collapsed?'':'open'}" id="cat-toggle-${cat.id}">▼</span>
-      </div>
+function alphaCats(cats){
+  return cats.slice().sort((a,b)=>(a.name||"").localeCompare(b.name||"","en",{sensitivity:"base"}));
+}
+function render(){
+  if(!state)return;
+  const T=totals();
+  const sorted=alphaCats(state.categories);
+  $("#budget-root").innerHTML=`
+  <div class="summary">
+    <div>
+      <p class="eyebrow">Total wedding budget</p>
+      <p class="total num" data-k="total">${money(T.total)}</p>
+      <p class="subline num" data-k="sub">${subline(T)}</p>
+      <div class="perguest num">About <b data-k="pp">${money(T.total/Math.max(1,num(state.guests)))}</b> per guest</div>
     </div>
-    <div class="cat-body${cat.collapsed?' collapsed':''}" id="cat-body-${cat.id}">
-      <div class="col-headers">
-        <span>Item</span><span>Qty</span><span>Unit Cost</span><span>Subtotal</span><span></span>
-      </div>
-      <div id="items-${cat.id}"></div>
-      <div class="add-line-row">
-        <button class="add-line-btn" onclick="addLine('${cat.id}')">+ Add Line</button>
-        <button class="del-cat-btn" onclick="deleteCategory('${cat.id}')">✕ Remove Category</button>
-      </div>
-    </div>`;
+    <div>
+      <p class="eyebrow">How much is locked in</p>
+      <p class="locked num" data-k="locked">${lockedLine(T)}</p>
+      <div class="meter" data-k="meter" aria-hidden="true">${meter(T)}</div>
+      <ul class="legend num" data-k="legend">${legend(T)}</ul>
+    </div>
+  </div>
+  <div class="settings">
+    <label>Guests
+      <span class="stepper"><button type="button" data-act="g-" aria-label="Fewer guests">−</button><input id="guests" data-f="guests" inputmode="numeric" value="${esc(state.guests)}" aria-label="Number of guests"><button type="button" data-act="g+" aria-label="More guests">+</button></span>
+    </label>
+    <label>Sales tax <span class="pct"><input id="taxRate" data-f="taxRate" inputmode="decimal" value="${esc(state.taxRate)}">%</span></label>
+    <label>Service charge on food &amp; drink (taxable) <span class="pct"><input id="gratRate" data-f="gratRate" inputmode="decimal" value="${esc(state.gratRate)}">%</span></label>
+  </div>
+  <p class="hint">Open a category to edit it. Tap a colored tag to move an item from Idea → Estimate → Booked → Paid. Items marked “× guests” update when the guest count changes.</p>
+  <div class="cats">${sorted.map(c=>catBlock(c,T.total)).join("")}</div>
+  <form class="addrow addcat" data-act="addcat"><input name="n" placeholder="Add a new category (e.g. Welcome party)…" aria-label="New category name"><button class="btn" type="submit">Add category</button></form>`;
+  document.getElementById("app").classList.toggle("ro",!canWrite);
+}
+function subline(T){const b=[`${money(T.sub)} in items`];if(T.tax)b.push(`${money(T.tax)} tax`);if(T.grat)b.push(`${money(T.grat)} service on food & drink`);return b.join(" + ")}
+function lockedLine(T){const l=T.by.booked+T.by.paid;const p=T.total?Math.round(l/T.total*100):0;return `<b>${money(l)}</b> booked or paid · ${p}% of the total`}
+const SEG=[["paid","var(--s-paid)","Paid"],["booked","var(--s-book)","Booked"],["estimate","var(--s-est)","Estimates"],["idea","var(--s-idea)","Ideas"]];
+function meter(T){return SEG.slice(0,3).map(([k,c])=>`<span style="width:${T.total?(T.by[k]/T.total*100).toFixed(2):0}%;background:${c}"></span>`).join("")}
+function legend(T){const ideas=state.categories.reduce((a,c)=>a+c.items.filter(i=>lineOf(i)<=0).length,0);
+  return SEG.slice(0,3).map(([k,c,l])=>`<li><i style="background:${c}"></i><span class="lab">${l}</span><span class="amt">${money(T.by[k])}</span></li>`).join("")+
+  `<li><i style="background:var(--sunk);border:1px solid var(--line)"></i><span class="lab">Not priced yet</span><span class="amt">${ideas} items</span></li>`}
 
-  const itemsDiv = div.querySelector('#items-' + cat.id);
-  cat.items.forEach(item => itemsDiv.appendChild(renderItem(cat.id, item)));
-  return div;
+/* update numbers in place while typing (keeps focus) */
+function refreshNumbers(){
+  const T=totals();
+  const set=(k,h)=>{const el=document.querySelector(`[data-k="${k}"]`);if(el)el.innerHTML=h};
+  set("total",money(T.total));set("sub",subline(T));set("pp",money(T.total/Math.max(1,num(state.guests))));
+  set("locked",lockedLine(T));set("meter",meter(T));set("legend",legend(T));
+  document.querySelectorAll("[data-guests]").forEach(e=>e.textContent=state.guests);
+  state.categories.forEach(c=>{const el=document.querySelector(`.cat[data-cat="${c.id}"]`);if(!el)return;const k=catCalc(c),pct=T.total?k.total/T.total*100:0;
+    el.querySelector("[data-cattotal]").textContent=money(k.total);
+    el.querySelector("[data-catpct]").textContent=k.total?Math.round(pct)+"% of total":"—";
+    el.querySelector("[data-catshare]").style.width=pct.toFixed(1)+"%";
+    const s=el.querySelector("[data-catsums]");if(s)s.innerHTML=catSums(c,k);
+    c.items.forEach(i=>{const r=el.querySelector(`[data-item="${i.id}"] [data-line]`);if(r){const l=lineOf(i);r.textContent=money(l);r.classList.toggle("zero",!l)}});
+  });
 }
 
-function renderItem(catId, item) {
-  const row = document.createElement('div');
-  row.className = 'line-item';
-  row.id = 'item-' + item.id;
-  row.innerHTML = `
-    <input type="text" value="${escHtml(item.name)}" placeholder="Line item..." oninput="setItemName('${catId}','${item.id}',this.value)">
-    <input type="number" value="${item.qty||''}" min="0" placeholder="0" oninput="setItemQty('${catId}','${item.id}',this.value)">
-    <input type="number" value="${item.unitCost||''}" min="0" step="0.01" placeholder="$0.00" oninput="setItemCost('${catId}','${item.id}',this.value)">
-    <div class="line-total" id="lt-${item.id}">$0</div>
-    <button class="del-btn" onclick="deleteLine('${catId}','${item.id}')">✕</button>`;
-  return row;
-}
+/* ---------- lookup ---------- */
+const findCat=id=>state.categories.find(c=>c.id===id);
+const findItem=(cid,iid)=>{const c=findCat(cid);return c&&c.items.find(i=>i.id===iid)};
+const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 
-function escHtml(s) {
-  return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
-
-// ─── INTERACTIONS ─────────────────────────────────────────────────────────────
-function toggleCat(catId) {
-  const cat = categories.find(c => c.id === catId);
-  if (!cat) return;
-  cat.collapsed = !cat.collapsed;
-  document.getElementById('cat-body-' + catId).classList.toggle('collapsed', cat.collapsed);
-  document.getElementById('cat-toggle-' + catId).classList.toggle('open', !cat.collapsed);
-}
-
-function setCatTax(catId, val) {
-  const cat = categories.find(c => c.id === catId);
-  if (cat) { cat.taxable = val; recalc(); }
-}
-
-function toggleTaxMenu(catId) {
-  const menu = document.getElementById('taxmenu-' + catId);
-  if (!menu) return;
-  const isOpen = menu.classList.contains('open');
-  // close all menus first
-  document.querySelectorAll('.tax-badge-menu.open').forEach(m => m.classList.remove('open'));
-  if (!isOpen) menu.classList.add('open');
-}
-
-function pickTax(catId, val) {
-  const cat = categories.find(c => c.id === catId);
-  if (!cat) return;
-  cat.taxable = val;
-  const labels = {tax:'Tax only', taxgrat:'Tax + Gratuity', none:'No markup'};
-  const btn  = document.getElementById('taxbtn-' + catId);
-  const menu = document.getElementById('taxmenu-' + catId);
-  if (btn)  btn.textContent  = labels[val] || val;
-  if (menu) {
-    menu.classList.remove('open');
-    menu.querySelectorAll('.tax-badge-item').forEach(el => {
-      el.classList.toggle('active', el.textContent.trim() === labels[val]);
-    });
-  }
-  recalc();
-}
-
-// Close tax menus when clicking elsewhere
-document.addEventListener('click', () => {
-  document.querySelectorAll('.tax-badge-menu.open').forEach(m => m.classList.remove('open'));
+/* ---------- events ---------- */
+document.addEventListener("input",e=>{
+  const f=e.target.dataset.f;if(!f||!state||!canWrite)return;
+  const v=e.target.value;
+  if(f==="notes"){state.notes=v;scheduleSave();return}
+  if(f==="guests"||f==="taxRate"||f==="gratRate"){state[f]=num(v);refreshNumbers();scheduleSave();return}
+  const row=e.target.closest("[data-item]"), catEl=e.target.closest(".cat");
+  if(row){const it=findItem(row.dataset.cat,row.dataset.item);if(!it)return;
+    if(f==="name")it.name=v; if(f==="qty")it.qty=num(v);
+    if(f==="cost"){it.cost=num(v);if(it.status==="idea"&&lineOf(it)>0){it.status="estimate";const p=row.querySelector(".pill");p.dataset.s="estimate";p.textContent="Estimate"}}
+    refreshNumbers();scheduleSave();return}
+  if(catEl){const c=findCat(catEl.dataset.cat);if(!c)return;
+    if(f==="catname"){c.name=v;catEl.querySelector(".catname").textContent=v||"Untitled";state.categories=alphaCats(state.categories)}
+    if(f==="cattax"){c.tax=v;render();}
+    else refreshNumbers();
+    scheduleSave();}
 });
+$("#notes").addEventListener("input",e=>{if(!state||!canWrite)return;state.notes=e.target.value;scheduleSave()});
 
-function setItemName(catId, itemId, val) {
-  const cat  = categories.find(c => c.id === catId);
-  const item = cat && cat.items.find(i => i.id === itemId);
-  if (item) item.name = val;
-}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]");if(!b||!state||b.tagName==="FORM")return;
+  const act=b.dataset.act, catEl=b.closest(".cat"), row=b.closest("[data-item]");
+  if(act==="toggle"){const id=catEl.dataset.cat;open.has(id)?open.delete(id):open.add(id);rememberOpen();render();return}
+  if(act==="more"||act==="less"){const id=catEl.dataset.cat;act==="more"?showAll.add(id):showAll.delete(id);render();return}
+  if(!canWrite)return;
+  if(act==="g-"||act==="g+"){state.guests=Math.max(0,num(state.guests)+(act==="g+"?1:-1));$("#guests").value=state.guests;refreshNumbers();scheduleSave();return}
+  if(act==="status"){const it=findItem(row.dataset.cat,row.dataset.item);it.status=STATUS[(STATUS.indexOf(it.status)+1)%4];b.dataset.s=it.status;b.textContent=SLABEL[it.status];refreshNumbers();scheduleSave();return}
+  if(act==="pg"){const it=findItem(row.dataset.cat,row.dataset.item);if(it.perGuest){it.perGuest=false;it.qty=num(state.guests)}else{it.perGuest=true}render();scheduleSave();return}
+  if(act==="del"){const c=findCat(row.dataset.cat);const ix=c.items.findIndex(i=>i.id===row.dataset.item);const [gone]=c.items.splice(ix,1);
+    render();scheduleSave();toast(`Removed “${gone.name}”`,()=>{c.items.splice(ix,0,gone);render();scheduleSave()});return}
+  if(act==="delcat"){
+    if(!b.classList.contains("arm")){b.classList.add("arm");b.textContent="Click again to remove";setTimeout(()=>{if(b.isConnected){b.classList.remove("arm");b.textContent="Remove category"}},3500);return}
+    const ix=state.categories.findIndex(c=>c.id===catEl.dataset.cat);const [gone]=state.categories.splice(ix,1);
+    render();scheduleSave();toast(`Removed ${gone.name} (${gone.items.length} items)`,()=>{state.categories.splice(ix,0,gone);render();scheduleSave()});return}
+});
+document.addEventListener("submit",e=>{
+  const f=e.target.closest("form[data-act]");if(!f)return;e.preventDefault();if(!state||!canWrite)return;
+  const n=f.elements.n.value.trim();if(!n)return;
+  if(f.dataset.act==="additem"){const c=findCat(f.closest(".cat").dataset.cat);c.items.push({id:newId("i"),name:n,qty:1,cost:0,perGuest:false,status:"idea"});showAll.add(c.id);render();
+    const inp=document.querySelector(`.cat[data-cat="${c.id}"] .addrow input`);if(inp)inp.focus();}
+  if(f.dataset.act==="addcat"){const id=newId("c");state.categories.push({id,name:n,tax:"tax",items:[]});state.categories=alphaCats(state.categories);open.add(id);rememberOpen();render();
+    const inp=document.querySelector(`.cat[data-cat="${id}"] .addrow input`);if(inp)inp.focus();}
+  scheduleSave();
+});
+document.addEventListener("focusout",()=>{setTimeout(()=>{if(pendingRemote&&!editing()){const r=pendingRemote;pendingRemote=null;applyRemote(r)}},0)});
+const editing=()=>{const a=document.activeElement;return a&&a.closest&&a.closest("#app")&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)};
 
-function setItemQty(catId, itemId, val) {
-  const cat  = categories.find(c => c.id === catId);
-  const item = cat && cat.items.find(i => i.id === itemId);
-  if (item) { item.qty = parseFloat(val) || 0; recalc(); }
-}
+/* ---------- toast ---------- */
+let toastTimer;
+function toast(msg,undo){const h=$("#toast-host");clearTimeout(toastTimer);
+  h.innerHTML=`<div class="toast" role="status"><span></span>${undo?'<button type="button">Undo</button>':""}</div>`;
+  h.querySelector("span").textContent=msg;
+  if(undo)h.querySelector("button").onclick=()=>{h.innerHTML="";undo()};
+  toastTimer=setTimeout(()=>h.innerHTML="",6000);}
 
-function setItemCost(catId, itemId, val) {
-  const cat  = categories.find(c => c.id === catId);
-  const item = cat && cat.items.find(i => i.id === itemId);
-  if (item) { item.unitCost = parseFloat(val) || 0; recalc(); }
-}
+function applyRemote(){}
+/* ---------- save / sync (hotel server: same storage as the original page) ---------- */
+/* On the hotel site: read and save. Anywhere else (a file on a laptop, a preview): read the live budget, view only. */
+const ON_SITE=location.hostname==="offers.hotelstcloud.com";
+const API=(ON_SITE?"":"https://offers.hotelstcloud.com")+"/api/planner/bundle?ns=reili-wedding";
+if(!ON_SITE)canWrite=false;
+const NICE={"VENUE & RENTALS":"Venue & rentals","FOOD & BEVERAGE":"Food & beverage","HOTEL ROOMS":"Hotel rooms","FLOWERS & FLORAL":"Flowers","ATTIRE & BEAUTY":"Attire & beauty","CEREMONY":"Ceremony","ENTERTAINMENT":"Music & entertainment","PHOTOGRAPHY & VIDEO":"Photo & video","INVITATIONS & STATIONERY":"Invitations & paper","DÉCOR & LINENS":"Décor & linens","GIFTS & FAVORS":"Gifts & favors","TRANSPORTATION":"Transportation","WEDDING PLANNER & ADMIN":"Planner & admin","HONEYMOON":"Honeymoon","VENDOR GRATUITIES & TIPS":"Vendor tips","CONTINGENCY & MISC":"Cushion & misc"};
+let baseSavedAt=0, loadedOK=false;
 
-function addLine(catId) {
-  const cat = categories.find(c => c.id === catId);
-  if (!cat) return;
-  const item = { id: newItemId(), name: '', qty: 1, unitCost: 0 };
-  cat.items.push(item);
-  document.getElementById('items-' + catId).appendChild(renderItem(catId, item));
-  recalc();
-}
-
-function deleteLine(catId, itemId) {
-  const cat = categories.find(c => c.id === catId);
-  if (cat) cat.items = cat.items.filter(i => i.id !== itemId);
-  const el = document.getElementById('item-' + itemId);
-  if (el) el.remove();
-  recalc();
-}
-
-function deleteCategory(catId) {
-  categories = categories.filter(c => c.id !== catId);
-  const el = document.getElementById('cat-' + catId);
-  if (el) el.remove();
-  recalc();
-}
-
-function addCategory() {
-  const name = prompt('Category name:');
-  if (!name || !name.trim()) return;
-  const cat = { id: newCatId(), name: name.trim().toUpperCase(), taxable: 'tax', collapsed: false,
-    items: [{ id: newItemId(), name: '', qty: 1, unitCost: 0 }] };
-  categories.push(cat);
-  document.getElementById('categories-container').appendChild(renderCategory(cat));
-  recalc();
-}
-
-// ─── RECALC ───────────────────────────────────────────────────────────────────
-function recalc() {
-  const taxRate  = (parseFloat(document.getElementById('tax-rate').value)  || 0) / 100;
-  const gratRate = (parseFloat(document.getElementById('grat-rate').value) || 0) / 100;
-  let grandBase = 0, grandTax = 0, grandGrat = 0;
-  const summaryRows = [];
-
-  categories.forEach(cat => {
-    let catBase = 0;
-    cat.items.forEach(item => {
-      const lineAmt = (item.qty || 0) * (item.unitCost || 0);
-      catBase += lineAmt;
-      const el = document.getElementById('lt-' + item.id);
-      if (el) el.textContent = fmt(lineAmt);
-    });
-    let catTax = 0, catGrat = 0;
-    if (cat.taxable === 'tax')     catTax  = catBase * taxRate;
-    if (cat.taxable === 'taxgrat') { catGrat = catBase * gratRate; catTax = catBase * taxRate; }
-    const catTotal = catBase + catTax + catGrat;
-    grandBase += catBase; grandTax += catTax; grandGrat += catGrat;
-    const el = document.getElementById('cat-total-' + cat.id);
-    if (el) el.textContent = fmt(catTotal);
-    summaryRows.push({ name: cat.name, base: catBase, tax: catTax, grat: catGrat, total: catTotal });
+/* Server format (v2, from the original page) -> this page. Fields this page adds (status, perGuest) are kept on save. */
+function pinFoodOrder(items){
+  items.forEach(i=>{
+    const n=(i.name||"").trim();
+    if(n==="Cocktail Hour Appetizers") i.name="Friday Arrival Cocktail Hour";
+    if(/^Wedding Reception(\s*[—-]\s*Per Head)?$/i.test(n) || (n.startsWith("Wedding Reception") && /Per Head/i.test(n) && !/Food/i.test(n) && !/Bar/i.test(n)))
+      i.name="Wedding Reception Food — Per Head";
   });
-
-  const grandTotal = grandBase + grandTax + grandGrat;
-  document.getElementById('grand-total-display').textContent = fmt(grandTotal);
-  const sub = [];
-  if (grandTax  > 0) sub.push('Tax: ' + fmt(grandTax));
-  if (grandGrat > 0) sub.push('Gratuity: ' + fmt(grandGrat));
-  document.getElementById('grand-total-sub').textContent = sub.length ? sub.join('  ·  ') : 'Enter amounts to see total';
-
-  // Summary
-  const tbody = document.getElementById('summary-body');
-  tbody.innerHTML = '';
-  summaryRows.forEach(r => {
-    const tr = document.createElement('tr');
-    let detail = '';
-    const parts = [];
-    if (r.tax  > 0) parts.push('tax ' + fmt(r.tax));
-    if (r.grat > 0) parts.push('grat ' + fmt(r.grat));
-    if (parts.length) detail = ` <span style="color:var(--text-light);font-size:12px;">(${parts.join(', ')})</span>`;
-    tr.innerHTML = `<td>${escHtml(r.name)}${detail}</td><td>${fmt(r.total)}</td>`;
-    tbody.appendChild(tr);
+  const take=pred=>{const ix=items.findIndex(pred);return ix<0?null:items.splice(ix,1)[0]};
+  const friday=take(i=>/Friday Arrival Cocktail Hour/i.test(i.name||""));
+  const reh=take(i=>/^Rehearsal Dinner/i.test(i.name||"") && !/Wine|Bar/i.test(i.name||""));
+  const wine=take(i=>/Rehearsal/i.test(i.name||"") && /Wine/i.test(i.name||""));
+  const bar=take(i=>/^Open Bar/i.test(i.name||""));
+  const rec=take(i=>/Wedding Reception Food/i.test(i.name||""));
+  return [friday,reh,wine,bar,rec].filter(Boolean).concat(items);
+}
+function fromServer(d){
+  const first=!(d.v>=3);
+  const guests=num(d.attendees);
+  if(first)(d.categories||[]).forEach(c=>{
+    /* Stan, 5 Dec 2026: rehearsal dinner listed above the reception, and catering renamed Wedding Reception. */
+    const its=c.items||[];
+    const cat=its.find(i=>/^Catering\s*—\s*Per Head/i.test(i.name||""));
+    if(cat)cat.name=(cat.name||"").replace(/^Catering/i,"Wedding Reception");
+    const ri=its.findIndex(i=>/^Rehearsal Dinner/i.test(i.name||"")), ci=its.indexOf(cat);
+    if(cat&&ri>ci){const [r]=its.splice(ri,1);its.splice(ci,0,r)}
   });
-  const subRow = document.createElement('tr'); subRow.className = 'total-row';
-  subRow.innerHTML = `<td>Subtotal (before tax &amp; gratuity)</td><td>${fmt(grandBase)}</td>`;
-  tbody.appendChild(subRow);
-  if (grandTax > 0) {
-    const tr = document.createElement('tr'); tr.className = 'tax-row';
-    tr.innerHTML = `<td>Sales Tax (${(taxRate*100).toFixed(1)}%)</td><td>${fmt(grandTax)}</td>`;
-    tbody.appendChild(tr);
-  }
-  if (grandGrat > 0) {
-    const tr = document.createElement('tr'); tr.className = 'tax-row';
-    tr.innerHTML = `<td>Gratuity (${(gratRate*100).toFixed(1)}%)</td><td>${fmt(grandGrat)}</td>`;
-    tbody.appendChild(tr);
-  }
-  const gtRow = document.createElement('tr'); gtRow.className = 'grand-row';
-  gtRow.innerHTML = `<td>🌸 TOTAL WEDDING BUDGET</td><td>${fmt(grandTotal)}</td>`;
-  tbody.appendChild(gtRow);
+  const out={guests,taxRate:num(d.taxRate),gratRate:num(d.gratRate),notes:d.notes||"",
+    categories:(d.categories||[]).map(c=>{
+      let items=(c.items||[]).map(i=>{
+        const raw=i.name||"", star=/\s\*$/.test(raw);
+        let name=first?raw.replace(/\s\*$/,"").replace("Champaigne","Champagne").replace("Photo Boot.","Photo Booth"):raw;
+        const qty=num(i.qty), cost=num(i.unitCost);
+        const perGuest=i.perGuest!=null?!!i.perGuest:(first&&guests>0&&qty===guests);
+        const status=STATUS.includes(i.status)?i.status:(star?"booked":(qty*cost>0?"estimate":"idea"));
+        return {id:i.id||newId("i"),name,qty,cost,perGuest,status};
+      });
+      const nm=(c.name||"").toLowerCase();
+      if(c.id==="c2" || nm.includes("food")) items=pinFoodOrder(items);
+      return {id:c.id||newId("c"),name:first?(NICE[c.name]||c.name||""):(c.name||""),tax:c.taxable||"tax",items};
+    })};
+  out.categories=alphaCats(out.categories);
+  return out;
+}
+/* This page -> server format. Old field names stay, so nothing reading the old shape breaks. */
+function toServer(s){
+  return {v:3,saved_at:Date.now(),attendees:num(s.guests),taxRate:num(s.taxRate),gratRate:num(s.gratRate),notes:s.notes||"",
+    categories:alphaCats(s.categories).map(c=>{
+      let items=c.items.map(i=>({id:i.id,name:i.name,qty:i.perGuest?num(s.guests):num(i.qty),unitCost:num(i.cost),status:i.status,perGuest:!!i.perGuest}));
+      const nm=(c.name||"").toLowerCase();
+      if(c.id==="c2" || nm.includes("food")) items=pinFoodOrder(items);
+      return {id:c.id,name:c.name,taxable:c.tax,collapsed:false,items};
+    })};
+}
+async function fetchRemote(){
+  const r=await fetch(API,{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);
+  const j=await r.json();const d=j&&j.data;return d&&Array.isArray(d.categories)&&d.categories.length?d:null;
 }
 
-function fmt(n) {
-  return '$' + (n||0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-}
-
-// ─── CLOUD SAVE / LOAD ────────────────────────────────────────────────────────
-function serializeState() {
-  // Flush DOM values to model first
-  categories.forEach(cat => {
-    cat.items.forEach(item => {
-      const row = document.getElementById('item-' + item.id);
-      if (!row) return;
-      const inputs = row.querySelectorAll('input');
-      item.name     = inputs[0] ? inputs[0].value : item.name;
-      item.qty      = inputs[1] ? (parseFloat(inputs[1].value) || 0) : item.qty;
-      item.unitCost = inputs[2] ? (parseFloat(inputs[2].value) || 0) : item.unitCost;
-    });
-  });
-  return {
-    v: 2,
-    saved_at: Date.now(),
-    attendees: parseFloat(document.getElementById('attendees').value) || 0,
-    taxRate:   parseFloat(document.getElementById('tax-rate').value)  || 8.5,
-    gratRate:  parseFloat(document.getElementById('grat-rate').value) || 20,
-    notes:     document.getElementById('notes-field').value || '',
-    categories: categories.map(c => ({
-      id: c.id, name: c.name, taxable: c.taxable, collapsed: c.collapsed,
-      items: c.items.map(i => ({ id: i.id, name: i.name, qty: i.qty, unitCost: i.unitCost }))
-    }))
-  };
-}
-
-function applyState(data) {
-  if (!data || !data.categories) return false;
-  _catIdSeq = 0; _itemIdSeq = 0;
-  categories = data.categories.map(c => {
-    const cn = parseInt((c.id||'').replace('c','')) || 0;
-    if (cn > _catIdSeq) _catIdSeq = cn;
-    return {
-      id: c.id || newCatId(), name: c.name || '', taxable: c.taxable || 'tax', collapsed: !!c.collapsed,
-      items: (c.items || []).map(i => {
-        const inum = parseInt((i.id||'').replace('i','')) || 0;
-        if (inum > _itemIdSeq) _itemIdSeq = inum;
-        return { id: i.id || newItemId(), name: i.name || '', qty: i.qty || 0, unitCost: i.unitCost || 0 };
-      })
-    };
-  });
-  document.getElementById('attendees').value   = data.attendees || 0;
-  document.getElementById('tax-rate').value    = data.taxRate   || 8.5;
-  document.getElementById('grat-rate').value   = data.gratRate  || 20;
-  document.getElementById('notes-field').value = data.notes     || '';
-  return true;
-}
-
-async function saveToCloud() {
-  setStatus('Saving…');
-  try {
-    const payload = serializeState();
-    const res = await fetch(`${API}?ns=${KV_KEY}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    setStatus('Saved ✓ ' + new Date().toLocaleTimeString());
-    toast('Saved to cloud ☁', 'success');
-  } catch (e) {
-    setStatus('Save failed');
-    toast('Save failed: ' + e.message, 'error');
-  }
-}
-
-async function loadFromCloud() {
-  setStatus('Loading…');
-  try {
-    const res = await fetch(`${API}?ns=${KV_KEY}`);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const json = await res.json();
-    // API wraps: { success, data } — unwrap; empty = first visit
-    const data = (json.data && Object.keys(json.data).length > 0) ? json.data : null;
-    if (!data) {
-      buildFromDefaults();
-      render();
-      setStatus('First visit — loaded starter template');
-      return;
+function scheduleSave(){if(!loadedOK||!canWrite)return;dirty=true;setSave("saving","Saving…");clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,800)}
+async function saveNow(){
+  if(!loadedOK||!canWrite)return;
+  if(saving){again=true;return}
+  saving=true;
+  try{
+    /* Never overwrite newer changes from the other person. */
+    const remote=await fetchRemote();
+    if(remote&&num(remote.saved_at)>baseSavedAt){
+      dirty=false;baseSavedAt=num(remote.saved_at);state=fromServer(remote);render();$("#notes").value=state.notes||"";
+      setSave("ok","All changes saved");
+      toast("Someone else just saved changes, so this page now shows theirs. Please redo your last edit.");
+    }else{
+      dirty=false;
+      const body=toServer(state);
+      const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+      if(!r.ok)throw new Error("HTTP "+r.status);
+      baseSavedAt=body.saved_at;
+      if(!dirty)setSave("ok","All changes saved");
     }
-    if (applyState(data)) {
-      render();
-      const ts = data.saved_at ? new Date(data.saved_at).toLocaleString() : 'unknown';
-      setStatus('Loaded from cloud · last saved ' + ts);
-      toast('Loaded from cloud ☁', 'success');
-    } else {
-      buildFromDefaults();
-      render();
-      setStatus('Cloud data unreadable — loaded starter template');
-    }
-  } catch (e) {
-    buildFromDefaults();
-    render();
-    setStatus('Could not reach cloud — showing starter template');
-    toast('Load failed: ' + e.message, 'error');
+  }catch(err){dirty=true;setSave("error","Couldn’t save. Check your connection; edits will retry.");setTimeout(()=>{if(dirty)saveNow()},5000)}
+  saving=false;if(again){again=false;saveNow()}
+}
+
+async function poll(){
+  if(!loadedOK||dirty||saving||editing()||document.hidden)return;
+  try{const remote=await fetchRemote();
+    if(remote&&num(remote.saved_at)>baseSavedAt&&!dirty&&!saving&&!editing()){
+      baseSavedAt=num(remote.saved_at);state=fromServer(remote);render();$("#notes").value=state.notes||"";}
+  }catch(e){}
+}
+
+(async function boot(){
+  try{
+    const remote=await fetchRemote();
+    if(!remote){setSave("error","No data found");renderState("No budget found","The saved budget could not be found on the server. Nothing has been changed or overwritten.");return}
+    try{localStorage.setItem("rw-backup-"+(remote.saved_at||"x"),JSON.stringify(remote))}catch(e){}
+    baseSavedAt=num(remote.saved_at);state=fromServer(remote);loadedOK=true;
+    render();$("#notes").value=state.notes||"";
+    if(!ON_SITE)setSave("preview","Preview · view only. Edit on the hotel site.");
+    else setSave("ok",remote.saved_at?"Last saved "+new Date(remote.saved_at).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"Loaded");
+    setInterval(poll,20000);
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll()});
+  }catch(e){
+    setSave("error","Couldn’t load");
+    renderState("Couldn’t reach the budget","Check your connection and reload the page. Nothing has been changed or overwritten.");
   }
-}
-
-function setStatus(msg) {
-  document.getElementById('status-msg').textContent = msg;
-}
-
-let _toastTimer;
-function toast(msg, type) {
-  const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.className = (type || '') + ' show';
-  clearTimeout(_toastTimer);
-  _toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
-}
+})();
+})();
 </script>
 </body>
 </html>
