@@ -37,7 +37,7 @@ If a step seems to need any change to the existing tool, stop and ask the owner.
 
 ## 1. Check the package
 1. Unzip, then check every file against `MANIFEST.json` (SHA-256).
-2. Run the tests. All must pass (32 files, 325 tests):
+2. Run the tests. All must pass (33 files, 338 tests):
 
 | Command | Must print |
 |---|---|
@@ -65,14 +65,15 @@ If a step seems to need any change to the existing tool, stop and ask the owner.
 | `node tests/requests.test.js` | `7 passed, 0 failed` |
 | `node tests/estimate.test.js` | `5 passed, 0 failed` |
 | `node tests/designs.test.js` | `4 passed, 0 failed` |
-| `node tests/invoicing.test.js` | `5 passed, 0 failed` |
+| `node tests/invoicing.test.js` | `8 passed, 0 failed` |
 | `node tests/supplierpdf.test.js` | `3 passed, 0 failed` |
-| `node tests/steps.test.js` | `4 passed, 0 failed` |
-| `node tests/closeout.test.js` | `10 passed, 0 failed` |
-| `node tests/emails.test.js` | `5 passed, 0 failed` |
+| `node tests/steps.test.js` | `5 passed, 0 failed` |
+| `node tests/closeout.test.js` | `11 passed, 0 failed` |
+| `node tests/emails.test.js` | `7 passed, 0 failed` |
 | `node tests/colors.test.js` | `4 passed, 0 failed` |
 | `node tests/shipping.test.js` | `6 passed, 0 failed` |
 | `node tests/mailin.test.js` | `8 passed, 0 failed` |
+| `node tests/pricebook.test.js` | `6 passed, 0 failed` |
 
 3. Open `phase2.html` through a static server from the package root and click through it. **That page is the screen reference** for everything below.
 
@@ -88,10 +89,10 @@ These are simulated in the preview and must be real before launch:
    - the Company P&L and Balance Sheet numbers
    - a list of records it skipped, and why
    This replaces the guessed field names in §4.
-4. **File storage** for signed PDFs, supplier orders, signed copies, and the team's uploads (plans, photos, specs, emails; up to 25 MB each), each with its SHA-256. Removing a file hides it and keeps it (§14, §32).
+4. **File storage** for signed PDFs, supplier orders, signed copies, and the team's uploads (plans, photos, specs, emails; up to 25 MB each), each with its SHA-256. The page uses it through `FM_CONFIG.filesEndpoint` (`PUT`/`GET <endpoint>/<key>`; the public sign page may `GET` only its own `sign-*` key, §49). Removing a file hides it and keeps it (§14, §32).
 5. **Supplier PDF import.** Port the existing tool's Wholesale Cabinets PDF reader into one shared import used by New Project and change orders. Read its code; don't change the old tool. Adding a PDF never lowers a quantity (§15, §19).
 6. **Signing in the tool (§34).** No Dropbox Sign: the owner put the API on hold (Nov 6, $75/month). Build the public signing page `/projectbuilder/sign/<link>` and its endpoints with `FMSign`. The server sets every time, IP address and browser, freezes the document as a PDF with its SHA-256, and appends the certificate of completion. Links go out from the team's own mail app, so no email service is needed. Also build "Sign outside the tool" (upload the signed copy, Mark signed).
-8. **Email for invoices and the finance package (§39):** `POST /api/projectbuilder/invoices/send` and `/invoices/finance`. Finance is Sara Thorp, sthorp@unbridled.com (a company setting). The countersign email goes out when the buyer signs (§38). Customer emails use the team's wording: `FMEmails.compose(kind, FMEmails.varsFor(job, …), settings.emailTemplates)` for the subject and text (§43).
+8. **Email for invoices and the finance package (§39):** `POST /api/projectbuilder/invoices/send` and `/invoices/finance`. Finance is Sara Thorp, sthorp@unbridled.com (a company setting). The countersign email goes out when the buyer signs (§38). Customer emails use the team's wording: `FMEmails.compose(kind, FMEmails.varsFor(job, …), settings.emailTemplates)` for the subject and text (§43). The invoice send carries the finished `email: { to, subject, text, html }`; send it as is. Email logos must be full web addresses (§49).
 9. **Supplier PDF reading (§40):** allow cdnjs.cloudflare.com and cdn.jsdelivr.net in the CSP (pdf.js and tesseract.js run in the browser), or run the same reading on the server.
 10. **Saving that never loses a change (§41):** give the live store a `journal` (browser storage) along with the server storage adapter.
 11. **Sales tax rate from the site address (§42):** `GET /api/projectbuilder/tax-rate?address=…` returns `{ ratePct, parts: [{ name, pct }] }`, the parts adding up to the rate (Colorado's sales tax lookup or your provider). Allow cdnjs.cloudflare.com for the handoff packet's QR code (qrcodejs 1.0.0), already allowed for §40.

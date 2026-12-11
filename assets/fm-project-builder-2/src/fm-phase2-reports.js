@@ -124,7 +124,7 @@
     realJobs(all).forEach(function (j) {
       (j.changeOrders || []).forEach(function (co) {
         if (opts.from && !inRange(co.date, opts.from, opts.to)) return;
-        rows.push({ jobCode: j.jobCode, customer: j.customer, number: co.number || '', date: co.date || '', kind: co.kind === 'courtesy' ? 'Courtesy' : co.kind === 'custom' ? 'Agreed amount' : 'Charged',
+        rows.push({ jobCode: j.jobCode, customer: j.customer, number: co.number || '', date: co.date || '', kind: co.kind === 'courtesy' ? 'Courtesy' : co.kind === 'custom' ? 'Agreed amount' : co.kind === 'outside' ? 'Signed outside the tool' : 'Charged',
           status: co.status || '', reason: co.reason || '', removed: (co.removed || []).map(function (r) { return r.sku + ' x' + r.qty; }).join('; '), added: (co.added || []).map(function (a) { return a.sku + ' x' + a.qty; }).join('; '),
           amountCents: co.amountCents || 0, absorbedCents: co.absorbedCents || 0, absorbedFinal: co.kind === 'courtesy' ? (co.absorbedIsEstimate ? 'Estimate' : 'Final') : '' });
       });

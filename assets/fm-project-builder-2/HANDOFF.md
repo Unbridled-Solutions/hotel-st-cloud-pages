@@ -1,8 +1,8 @@
 # Handoff to Hermes: Project Builder Phase 1 + 2
 
-**From:** Fremont Makers (Linds) via Claude · **Date:** 2026-11-19 · **Package version:** 2.15.0
+**From:** Fremont Makers (Linds) via Claude · **Date:** 2026-11-21 · **Package version:** 2.17.0
 
-## Current state (2.16.0, Nov 20 2026)
+## Current state (2.17.1, Nov 22 2026)
 
 *Rewritten each release, so you don't need the history below. The numbered sections are the detail.*
 
@@ -38,6 +38,17 @@
 > - **§45:** shipping, receiving and damage claims (Phase A): a Shipping tab on every job, reading Wholesale Cabinets emails, receiving on a phone with the 5-day window, claims with a printable packet, the Shipping page. Jobs gain `supplierOrders` and `claims`.
 > - **§46:** **the Wholesale Cabinets inbox.** Emails forwarded from hello@fremontmakers.com to fremontmakers@gmail.com go on their jobs. The page side is done (`FMMailIn`); **the server work is yours**: read that inbox through the Gmail API every 5 minutes and run each message through `FMMailIn.ingest` → `store.addMailIn` → `autoFile`/`file`. Steps in §46 "Server work".
 > - Additive only: new company data `mailIn` and the setting `cabinetColors`; nothing existing is rewritten. 32 test files, 325 tests.
+>
+> **New in 2.17.0 (Nov 21), §47–§48:**
+> - **§47:** New Project needs only the customer and a project name (signer, address and install date wait until the contract); **Invoices & payments** like TJ's, with payments verified by a second person and receipts; every customer email rewritten in the brand voice, signed with the logo; a darker sidebar.
+> - **§48:** the **price book** (Company → Price book, `FMPriceBook`, setting `priceBook`): markups by kind of cabinet or part, special SKUs and the target and minimum margins, seeded from past jobs. The estimate's **Review** now looks like TJ's (approve at the top, margins against the target, grouped checks with fixes, a full lines table), and the estimate can be **approved from the contract's Price and scope step**. The email signature is now name, logo, then the shop line.
+> - Additive only: new payment fields `by`/`at`/`verified`/`receipt`, the setting `priceBook`, and the line flag `book`. No priced line is re-priced; no invoicing math changed. No new server work beyond §47's receipt email. 33 test files, 337 tests.
+>
+> **New in 2.17.1 (Nov 22), §49:** three fixes from staging.
+> - **Drawing approval:** saving a version after the approval card first showed no longer blocks **Approved in person / by email** with "Save the design as a version first".
+> - **E-sign on staging:** the frozen document now travels with the signing request (`docHtml`) until the server file store is connected (`FM_CONFIG.filesEndpoint`), so the customer's page shows the document, its initial boxes and a working **Start**. Requests sent before 2.17.1 must be **re-sent**.
+> - **Email logo:** the logo in every email is a full web address (from `FM_CONFIG.logoUrl` or `logoBase`), and the live invoice send now carries the finished email (`email: { to, subject, text, html }`). The sign page's logo uses `logoBase` too.
+> - Additive only. Server work: send the `email` the page provides; build `filesEndpoint` (§49). 33 test files, 338 tests.
 
 
 - **What this is:** a new Project Builder: Phase 1 quote and ledger math, plus the Phase 2 app `phase2.html`. **Nothing is live.** Follow `HERMES-LAUNCH.md`.
@@ -2129,3 +2140,145 @@ The owner's spec ("Shipping, Receiving & Damage Claims"), trimmed after review s
 5. Deliver the same email again: "That email is already in the inbox."
 6. Deliver an email from any other address: set aside under **Not for a job** as "Not from Wholesale Cabinets".
 7. Deliver the shipment as a forward from hello@fremontmakers.com with only the body (From: hello@fremontmakers.com, Subject: FW: Wholesale Cabinets: Shipment # … update): it's read as Wholesale Cabinets, and the subject shows without "FW:".
+
+## 47. Owner's Nov 21 feedback: New Project asks at the right time, the ops flow like TJ's, the logo in emails, the brand voice, a darker sidebar (Nov 21, 2.17.0)
+
+**New Project.** Only the customer and a project name are needed to create a project. Signer, signer email, install address and install date are asked for "before the contract": the tabs show "N to add", Review shows Ready / Estimate / Before the contract (with the signer fields inline), and **Create** jumps to the first step that's actually blocking instead of listing everything. The project's Next up asks for the missing items once the estimate is approved (FMSteps 1.1.0 `missing()`). Nothing here changes pricing.
+
+**Invoices & payments (`#/invoices`, FMInvoicing 1.1.0), like TJ's payments.**
+- A new page in Company books: the team's desk (to customers, to finance, payments to verify, receipts to send, overdue) and a trace of every invoice: Issued → To customer → To finance → Paid → Verified.
+- A payment recorded from 2.17 on carries `by` (who recorded it) and `at` (ISO time). **Additive fields only**; older payments have neither and count as already checked. No invoicing math changed: amounts, tax split, balances and due dates are untouched.
+- **Verify:** someone with full access, other than the person who recorded it, adds `verified: { by, at }`. **Receipt:** card and ACH right away; check and cash once verified; adds `receipt: { how, by, at, to }` (the email is the existing "Payment received" template). Both log to the job's activity.
+- Close-out (FMCloseout 1.2.0) now also waits on payments to verify and, once invoices are issued, on the package to finance.
+- Server: when the live email is connected, the receipt can go out by the tool the same way invoices do (`/api/projectbuilder/invoices/send`); until then it opens the team's mail app and marks it sent.
+
+**Emails (FMEmails 1.1.0).** Every customer template rewritten in the brand voice and signed "Warmly, {sender}", then the logo, then "Fremont Makers · 719 Main St, Cañon City, CO" (shop line under the logo, owner Nov 21). `compose()` also returns `html` with the Juniper tagline logo (`assets/brand/fm-tagline-juniper.png`, 160px, alt "Fremont Makers"); pass `opts.logoUrl` with an absolute URL for real email. Plain text and mailto get the text lines only. Contract and agreement legal wording is unchanged.
+
+**Sidebar.** Juniper Shadow background with cream text and gold section headings, in both themes, styles scoped `.fm-p1`.
+
+## 48. The price book, the estimate Review like TJ's, approving from the contract (Nov 21, 2.17.0)
+
+Owner, Nov 21: "markup changes based on SKU but it'd be great if we could start streamlining that a bit and input our desired margin etc so the estimate review page looks more like TJs", and "there is no spot to approve the estimate … so sending a contract is hung up".
+
+**The price book (`src/fm-phase2-pricebook.js`, `FMPriceBook` 1.0.0, pure, UMD; page `#/pricebook`, Company → Price book).**
+- Twelve kinds, found from the SKU with the color suffix taken off (`W3018-SBW` → `W3018` → wall): vanity, sink base, drawer base, tall, panels and skins, fillers, toe kick under (TU/TUK), toe kick, trim and molding, wall, base, other. Groups: Cabinets, Parts, Other. Order matters (`CATEGORIES` is matched top to bottom).
+- Each kind starts at a suggested markup (35% for cabinets, 30% panels, 10% fillers, 0% toe kick under) and shows what past jobs actually sold it at (`learn()` over Willow Creek, Braddy and every job's lines: typical, range, spread; no-charge lines skipped). The team sets each one (Full access); the page counts "N of 12 kinds set by the team" until all are done.
+- **Special SKUs** override their kind (base SKU, no color). Parts always sold at cost on past jobs are offered as one-click "at 0%".
+- **Target margin** (default 28%) and **minimum margin** (default 20%); the minimum can't exceed the target. "Set every cabinet kind to the target" converts the target to a markup at the usual 12% manufacturer discount.
+- Margin math matches `FMEstimate.review`: the discount comes off cost and price alike, so margin = m/(1+m−d) and markup = M(1−d)/(1−M). 35% markup at 12% discount = 28.5% margin.
+- **Stored as company setting `priceBook`** through `store.saveSetting('priceBook', { book, text })`: validated by `FMPriceBook.valid`, Full access only, logged to the activity log ("Price book: Wall cabinets markup set to 40% by …"). Shape: `{ targetMarginPct, minMarginPct, categories: { <key>: { markupPct, set } }, skus: { <BASE>: { markupPct, note } }, updatedBy, updatedAt }`. Every field is optional; `FMPriceBook.book(saved)` fills blanks from the defaults, so a missing setting behaves exactly like the suggestions.
+- **Lines on jobs keep their markup.** New estimate lines take the book's markup and carry `book: true`; the job-wide "Markup % (older lines)" field skips lines with `book`, and editing a line's markup by hand clears it. Priced-line math is unchanged: unit price = unit cost × (1 + markup).
+
+**The estimate Review (Estimate → step 4, deep link `#/job/<id>/estimate/review`), like TJ's.**
+- Approval at the top: the total, Approve (or Approve again after a change), Print.
+- A roll-up: total, our cost, margin $ and margin % toned against the target and minimum; model chips.
+- "What to check before approving", grouped (`FMEstimate.CHECK_GROUPS`: Elevations vs. estimate, Price book, Margins, Math and totals), each with a fix button where there is one (match the elevations, set a line to its book markup, set all off-book lines, price cabinet lines at the target).
+- A per-model lines table: unit and extended cost, markup (editable), the book's markup, unit and extended price, margin $ and %; low lines are tinted.
+- `FMEstimate.review(job, rec, { book })` (1.1.0): each flag has a `group`; each line adds unit cost/price, margin, `category`, `bookPct`, `offBook`. **Judgment call:** a line priced at its book markup isn't flagged for being at cost or under the minimum (the team chose that number, e.g. toe kick under at 0%); the target-margin check covers the whole estimate. Without a book, the old checks are unchanged. The approval fingerprint is unchanged, so existing approvals stay valid.
+
+**Approving from the contract.** The contract's **Price and scope** step shows the estimate's state: approved (link to the review), errors to fix (link), or **Approve this estimate at $X** with the margin against the target and the warning count. The estimate's top bar has **Review and approve**, and the "approve the estimate" blocker links straight to the Review.
+
+**Emails.** The HTML signature is now the sender, the logo, then the shop line under it (it read oddly above the logo).
+
+**Data.** Additive: setting `priceBook`, line flag `book`. Nothing existing is rewritten or re-priced. **Server work: none.**
+
+### Check (preview, after Reset sample data)
+- [ ] Company → Price book shows 0 of 12 set, past-job ranges for wall and base, and Keep sets a kind (activity log entry).
+- [ ] Add a W3030 line on an estimate: it takes the wall markup from the book.
+- [ ] Estimate → Review: approve at the top, margin vs. target, grouped checks, lines table; a fix button changes the line.
+- [ ] Contract → Price and scope: **Approve this estimate** works and the contract can continue.
+- [ ] An email preview shows name, logo, then the shop line.
+
+## 49. Staging fixes: drawing approval, e-sign document and initials, the email logo (Nov 22, 2.17.1)
+
+The owner found three problems on staging (2.17.0). All three are fixed in the page; two need a little server work to be complete.
+
+**Read first: updates never overwrite data (§0 rule 9).** Back up the database and file storage before installing. Never reset, reseed or re-import over live data. New fields get defaults; existing records stay as they are. 2.17.1 only adds `docHtml` on new signing requests and an `email` field on the invoice send request.
+
+### 49.1 Drawing approval said "Save the design as a version first" after a version was saved
+- **Cause:** the approval card (`preview/phase2-designs.js` `approvalCard`) remembered `version: 0` from when it first showed, before any version existed. The dropdown then showed Version 1, but the save sent 0, and `FMEstimate.approveDesign` refused it.
+- **Fix:** when the remembered version isn't one of the saved versions, the card picks the newest. Approving in person or by email now works right after **Save version**. Tested in the page.
+
+### 49.2 E-sign: Start did nothing and there was nowhere to initial
+- **Cause:** the frozen document a customer signs is saved with `c.files.put('sign-<request id>')`. In the live tool that store was still this browser's IndexedDB only, because the server file store (§32) was never connected. The customer's browser (and the public `/projectbuilder-staging/sign/<link>` page) couldn't load it, so no document, no initial boxes, and **Start** had nothing to scroll to.
+- **Fix, in the page (works today):**
+  - In the live tool **without** `FM_CONFIG.filesEndpoint`, the frozen HTML is also kept on the request itself as **`docHtml`** (contracts, change orders and drawing approvals). It is saved with the job through the normal bundle, so the sign page has it.
+  - The sign page loads the document from the file store first, then from `docHtml`.
+  - If neither is there, the page says so plainly ("The document didn't load. Please reply to the email…") and disables **Start**, instead of a button that does nothing.
+  - **Requests sent before 2.17.1 have no `docHtml`. Re-send them** (the Wendy request on staging, for one): Void or Fix signers, then send again. Never delete the old request or its history.
+- **Server work (to finish it properly):**
+  - Build the file store from §32 and set **`FM_CONFIG.filesEndpoint`** (for example `/api/projectbuilder/files`). The page calls `PUT <filesEndpoint>/<key>` with the file as the body (logged-in team only) and `GET <filesEndpoint>/<key>` to read it.
+  - The public sign page needs `GET` for **`sign-*`** keys only, and only for the request whose link is open (check the token). Everything else needs a login.
+  - Once `filesEndpoint` is set, the page stops writing `docHtml` on new requests (old ones keep theirs). A `put` that fails on the server is reported to the team, not hidden.
+- **Privacy note:** the public sign page currently loads the whole app and the whole staging bundle without a login. Before going live, serve the sign page only the one request (and its document) for its token. `docHtml` makes the bundle larger (about 50–150 KB per request).
+
+### 49.3 The logo was blank in sent emails
+- **Cause:** the email HTML used the relative address `assets/brand/fm-tagline-juniper.png`. Inboxes can't resolve that, so the image was blank. The live invoice send also sent only the job and invoice ids, so the server built its own copy of the email.
+- **Fix:**
+  - `FMEmails.logoUrl(opts)` (FMEmails 1.1.1) always gives a full address: `opts.logoUrl`, then `FM_CONFIG.logoUrl`, then `FM_CONFIG.logoBase + 'fm-tagline-juniper.png'` made absolute with the site's address. `compose()` uses it, so every email's `html` has it.
+  - `POST /api/projectbuilder/invoices/send` now also carries **`email: { to, subject, text, html }`**, the email exactly as the team previewed it. **Server: send that `subject`, `text` and `html` as they are** (to the job's buyer email, as now). If `email` is missing (an older page), fall back to what you do today, with the absolute logo address.
+  - On staging that address is `https://tools.fremontmakers.com/assets/fm-project-builder-2-staging/assets/brand/fm-tagline-juniper.png` (it loads publicly). Optionally set `FM_CONFIG.logoUrl` to the final live address.
+  - Any other email the server sends (the countersign email §38, reminders) should use the same full address.
+  - The document logos (`FMQuote.logoHTML`) now use `FM_CONFIG.logoBase` too, so the sign page header and frozen documents show the logo under `/sign/…` (that address served the app page instead of the image).
+
+### 49.4 Files
+`preview/phase2-designs.js`, `preview/phase2-sign.js`, `preview/phase2-app.js` (file store `filesEndpoint`), `preview/phase2-invoicing.js`, `preview/phase2-emails.js`, `src/fm-phase2-emails.js` (1.1.1), `src/fm-phase1-quote.js`, `tests/emails.test.js` (+1 test, 7). 33 test files, 338 tests.
+
+## 50. Payments after the import date were refused as "in the future" (Dec 4, 2.17.2)
+**Found:** owner, Dec 4, on staging: Willow Creek (FM-2609-276) Invoice 2, check 1115 received 2026-12-01, refused with "The date can't be in the future."
+- **Cause:** `FMStore` keeps `state.today`, set at seed time and saved with the data. Staging's saved `fm-phase1-state` still has `today: "2026-11-05"`. `live-boot.js` refreshes `FM_SAMPLE.today` each load, which feeds the app's `TODAY`, but a saved state is loaded as it is, so `recordPayment()` (the only check that used `state.today`) refused every date after Nov 5.
+- **Fix:** `store.today()` and `store.setToday(iso)` (forward only, `YYYY-MM-DD` only). The app calls `store.setToday(TODAY)` right after creating the store. On live, keep it right after Hermes's own create line. The payment error names the date it compares against.
+- **Data:** no records change; only the `today` clock field moves forward.
+- **Files:** `src/fm-phase2-store.js`, `preview/phase2-app.js`, `tests/store.test.js` (+1 test, store 20). 33 test files, 339 tests.
+- **Also Dec 4 (data, not code):** Willow Creek **Change Order 2**, signed on paper Nov 20 (Jeremy Canochi for Willow Creek; Kristy Slaughenhaupt for Fremont Makers): molding and trim, $236.78 of product, 5% discount −$10.57, shipping $185.00, G&A 10% $22.62, tax 7.9% $17.87, **$451.70**, its own invoice due on signing; original contract $72,147.34 stays; job total $80,888.05 → $81,339.75. Entered on staging Dec 4 (Change orders › Change order 2, finalized, its own pricing: 0% markup, 4.464% discount, 10% G&A, 7.9% tax; placeholder SKUs OC-/SCR- + SBW/UMO/SWD because the paper lists none). The team still uploads the signed copy and presses **Mark signed** (paper, Nov 20); that switches on the new contract total and the $451.70 invoice. Hermes does nothing for it, and must not reset or re-import staging data, which would lose it.
+
+
+## 51. Add a change order that was signed outside the tool (Dec 5, 2.17.3)
+**Asked:** owner, Dec 5: "need a way to add an executed change order if it is signed outside the tool" (Willow Creek › Change orders). Until now a change order had to be built in the tool (cabinet lines and pricing) before a signed copy could be uploaded; one written and signed elsewhere (paper, the old /quote tool, email) had to be rebuilt line by line, as Willow Creek CO 2 was on Dec 4 with placeholder SKUs.
+- **Change orders tab:** new button **Add a signed change order** beside **New change order** (signed jobs only). The form asks for: what it's for (as on the signed copy), the total the buyer signed for (a minus sign for a credit, or 0), the sales tax in that total, what it costs us (optional), the date signed (not after today), how it was signed (the same four ways as contracts), a new delivery date (optional), the signed copy (PDF/JPG/PNG/HEIC, up to 25 MB, fingerprinted), and "the buyer signed and dated it". Dated before the contract or $0 gives a warning; pressing again adds it.
+- **What it does:** adds the change order with the next number, `kind: 'outside'`, and marks it signed **on the date signed**: it counts toward the contract total, gets its own invoice for the signed amount (a credit goes on the next invoice) due on that date, adds its tax to the job's tax and its cost (if given) to the job's cost, and moves the delivery date if one was given. The signed copy is filed under Documents with that change order. Nothing is re-priced; there are no cabinet lines, and the job's cabinet list is not touched.
+- **Card:** shows "signed outside the tool", the date and how it was signed, and who added it. No tool-printed change order document is offered for it (the signed copy is the document). Reports' change order export labels it "Signed outside the tool".
+- **Also fixed:** a change order signed by uploading a signed copy (the existing **Paper or emailed PDF** › **Mark signed**) now records the **date signed** from the form, and its invoice is due that day, instead of the day it was uploaded.
+- **Willow Creek CO 2** is already on staging (entered Dec 4 in the tool). Don't add it again with the new button: open its card, choose **Paper or emailed PDF**, upload the signed copy, date signed **Nov 20**, **Mark signed**.
+- **Data:** new optional fields on a change order: `kind: 'outside'`, `outside: { method, signedOn, enteredBy, enteredOn }`. Existing records are not changed.
+- **Files:** `src/fm-phase2-changeorder.js` (`signedElsewhere()`, 0.5.0), `src/fm-phase2-reports.js`, `preview/phase2-sign.js` (form and save), `preview/phase2-flows.js` (button, card, `coSigned(…, signedOn)`), `preview/phase2-app.js` (Documents: no generated copy for outside ones), `tests/signed-elsewhere.test.js` (new, 7 tests). 34 test files, 346 tests. `phase2.html` unchanged.
+- **Server work:** none. The signed copy goes through the same file storage as every other upload.
+
+
+## 52. A Wholesale Cabinets quotation PDF read 0 SKUs, and the SKUs are now reviewed before they go in (Dec 10, 2.17.4)
+**Found:** owner, Dec 10, on live: Rod's office kitchen, Wholesale Cabinets Quotation #2026113220 (Nov 20, 2026; 7 lines, subtotal $2,513.95). New project › Cabinets › The supplier's SKUs › Upload the supplier PDF took the file but no SKUs came in.
+- **Cause:** `FMSupplierPdf.parse` (`src/fm-phase2-supplierpdf.js`) only knew the Wholesale Cabinets **order** PDF, where every item has its own `SKU … Quantity … Price …` header line. A **quotation** is a table (`Reference | Description | Qty | Unit Price | Subtotal | Tax | Total (incl tax)`) with the list price struck through above the price paid, so nothing matched and the answer was "No items were found in this PDF". The PDF has real text (pdf.js reads it; no OCR needed).
+- **Fix (1.1.0):** when the order-style reader finds nothing and the text looks like a quotation (`Quotation #…`, or a `Reference … Qty … Unit Price` header), each line is read as a block from its SKU to the next SKU. The quantity and price are found by arithmetic: the pair of amounts where quantity × unit = subtotal. The struck-through list price never fits that, so it is never used as the cost. pdf.js returns the cells of a row in an order that moves with the page, so reading by position was not safe. The quotation number and date are read, and the lines are checked against the PDF's subtotal as before. SKUs with no digit (`OCM-UMO`) or starting with one (`3DB24-UMO`) are accepted. Order PDFs are read exactly as before.
+- **New: review before adding.** After a PDF is read in **New project**, the lines are held on the draft (`model.pending`) and shown in a panel above the table: each line (SKU, description, qty, unit cost, line cost), the total, a green "adds up to the PDF's subtotal" or a red "doesn't" with both amounts, any line the reader could not read, fees not added, **Leave out** per line, and two buttons: **Add these N lines to the project** and **Not these, start over**. Nothing is in the project until the first button is pressed; then the lines are added as before (markup from the pricing step) and the Price step is next, where markup and tax are edited. Spreadsheet/CSV/TXT uploads and "a PDF on file" behave as before. The change-order **Upload SKUs** reader gets the quotation fix too (same reader), without the new panel.
+- **Data:** none. The held lines live on the draft only (`pending`, removed when confirmed or cancelled).
+- **Not changed:** `src/fm-phase2-supplier-pdf.js` (the harvest copied from `/quote`, on your server but not in this package) is not used by New project or change orders. It would read this quotation wrongly (list price as cost, three SKUs missed), so don't wire it to anything.
+- **Files:** `src/fm-phase2-supplierpdf.js` (1.1.0), `preview/phase2-flows.js`, `tests/supplierpdf.test.js` (+4 tests, 7). 34 test files, 350 tests. `phase2.html` is unchanged (the panel's style is inline).
+- **Cache:** change the `?v=` on the two script tags that changed (e.g. `fm-phase2-supplierpdf.js?v=pdfparse2`, `phase2-flows.js?v=2174`) so browsers don't keep the old reader.
+- **Server work:** none.
+
+## 53. Payment timing that follows delivery, elevations that are optional, fillers show their size (Dec 11, 2.18.0)
+From the owner's review of Rod Stambaugh's office kitchen (one payment, due on delivery, but the charge landed on Dec 10 instead of the estimated delivery date).
+- **Root cause of the Dec 10 date:** a single-payment plan was forced to "On signing", so the invoice took the signing date. A plan can now say when each payment is due.
+- **Per-invoice due rule** (`dueRule` on an invoice: `signing`, `delivery` or `date`; `FMSchedule` 0.2.0 `RULES`, `ruleOf`, `normalize`, `moveDelivery`). A **delivery** invoice always follows `job.deliveryDate`; a **date** invoice stays where it is; a **signing** invoice is due when the contract is signed. Typing over a date turns that row into a fixed date. New **Paid on delivery** plan preset (`planRules()` in `phase2-flows.js`; `createJob` stores `dueRule`/`planRules`, `contracted()` applies them). Contract details have a rule picker and date per invoice, and changing the install date moves every delivery-rule row.
+- **After signing:** the schedule panel shows the delivery date with **Change delivery date** (reason is logged in Activity). Every unpaid delivery-rule invoice moves with it; paid or fixed-date ones don't. **Adjust schedule** rows have the rule picker. A change order's new delivery date moves delivery-rule invoices too. `FMContract.readiness` takes `job.dueRules`; `defaultDueDates(today, install, plan, rules)`.
+- **Elevations are optional:** `job.elevMode` is `ours` (default; key absent), `customer`, `follow` or `none`. Elevations tab has a new **Elevations for this job** card. *Customer's own:* upload the drawings on the Documents tab (new category `elevation`, "Customer's elevations"), tick which go **into the contract** (the same `contractTerms.exhibitDocs` addendum list the contract builder uses), optional note and **Reviewed and accepted as provided** sign-off (`job.elevCustomer = { note, signoff: { by, on } }`). Nothing is edited. *To follow:* the contract packet carries the red "Elevations to follow…" line. *Not needed:* no drawings, no blocker. Drawing tools stay available under "Draw elevations anyway".
+- **Contract wording** by mode (`FMAgreement` elevations clause; `renderPacket` takes `opts.elevMode`): to follow: "Elevation drawings are not part of this packet and will follow. Seller will provide them before the factory order is placed, and Buyer reviews and approves them before ordering."; customer's own: "Buyer supplied the elevation drawings attached to this Agreement. Seller attaches them as provided and has not edited them."; not needed: "No elevation drawings are part of this order." **The owner should read this wording before it is used on a real contract.** Exhibit A lists the elevation line by mode. Drawn elevations ("ours") behave exactly as before, including "Send without complete elevations".
+- **Fillers on drawings:** a narrow piece (a 3″ filler) now shows its size on a short leader above the dimension line (`dimH` in `fm-phase2-elevations.js`).
+- **Data:** only adds optional keys: `dueRule` / `planRules` on invoices and plans, `elevMode`, `elevCustomer`, and documents with category `elevation`. Existing jobs read as before (no key = `signing` for the deposit, existing dates unchanged, `ours` for elevations). The new styles are added by the script itself, so **`phase2.html` is unchanged**.
+- **Files:** `src/fm-phase2-schedule.js` (0.2.0), `src/fm-phase2-contract.js`, `src/fm-phase2-elevations.js`, `src/fm-phase2-agreement.js`, `src/fm-phase1-docs.js`, `src/fm-phase2-files.js`, `preview/phase2-app.js`, `preview/phase2-flows.js`, `preview/phase2-contract.js`, `preview/phase2-elevations.js`, tests: `schedule` 10, `contract` 27, `docs` 11, `elevations` 24. 34 files, 357 tests.
+- **Cache:** change the `?v=` on the changed script tags (see the UPGRADE note).
+- **Server work:** none.
+
+## 54. Estimate lock, internal and customer estimate, dashboard Overview, one "Next up" (Dec 11, 2.19.0)
+From the owner's review: Overview wasn't helpful, the flow from estimate to contract felt like guesswork, and the same action showed in too many places.
+- **Approve locks the estimate.** `FMEstimate.approve()` now stamps `estimateApproval.version` (1, then 2 after an unlock) from `job.estimateVersion`, and logs "Estimate vN approved and locked by …". While approved (fingerprint matches), the estimate tab is read-only with a lock banner and **Unlock to edit** (confirm step; it deletes `estimateApproval`, keeps `estimateVersion`, and logs). Existing approved jobs without a version read as v1.
+- **Internal estimate / Customer estimate** buttons (`data-esdoc`) appear at the top once the estimate has lines. Internal shows cost, markup and margin; Customer is the Final Job Quote pages (`P2Flows.quotesFor`), no markup. Both are read-only views.
+- **One "Next up"** (`FMSteps.of` now returns `cta`; `phase2-app.js` `nextOf`) renders the step's own button. After approval it reads "Estimate approved and locked. Build the contract from it" with **Build the contract**. Header buttons show only ready primary actions that are not the Next-up action; quiet actions move under **More**. The duplicate "Send the contract", "Next: build the contract", "Print or save PDF" and a third "Review and approve" button were removed.
+- **Overview** (`tabOverview`): tiles for Estimate, Contract / Signed contract, Invoices (open and paid as links to the invoice, hidden at quote stage), Change orders and The build (checklist plus shipping). Needs attention shows only when something needs it.
+- **Overview shortcuts:** `tabOverview` has a "Documents and PDFs" card (`.p2-sc` buttons, coloured by step). They reuse the existing openers: `data-esdoc`, `data-open-packet`, `data-open-file` (signed originals), `data-elprint`, `data-open-inv`, `data-codoc`. `P2Estimate.click` and `P2Elev.click` now accept `data-esdoc` / `data-elprint` from any job tab (before, only from their own tab).
+- **Step colours:** each step has a colour (`data-step` on the step-bar chips and on the tabs; CSS injected as `#p2-stage-css`). `TABSTEP` in `phase2-app.js` maps tabs to steps (Cabinets, Elevations → Design; Estimate, Contract → Estimate & contract; Change orders, Invoices, Shipping → Order & deliver; Overview, Documents, Activity → none). The chip of the step the open tab belongs to is underlined (`is-here`); tabs of the project's current step are tinted (`is-stage`). Change orders now sit after Contract in the ribbon.
+- **Data:** only adds optional keys: `estimateApproval.version` and `job.estimateVersion`. Nothing is migrated or rewritten.
+- **Styles** are injected by `phase2-app.js` (`#p2-dash-css`), so **`phase2.html` is unchanged**.
+- **Files:** `src/fm-phase2-estimate.js`, `src/fm-phase2-steps.js`, `preview/phase2-app.js`, `preview/phase2-estimate.js`, `preview/phase2-elevations.js`, tests `steps` (text updated) and `estimate` (+1: version numbering). 34 files, 358 tests expected; the author had no Node available and checked the pages in a browser, so **please run the tests and tell me the result**.
+- **Cache:** change the `?v=` on the changed script tags (see the UPGRADE note).
+- **Server work:** none.

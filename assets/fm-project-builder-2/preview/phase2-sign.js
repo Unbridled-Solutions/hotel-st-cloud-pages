@@ -50,6 +50,16 @@
     }, log || null, c.me().name);
   }
   function err(c, msg) { c.ui.sgErr = msg; c.render(); }
+  /* The frozen document a signer sees (2.17.1). It's kept in the file store, and in the live tool also on the request itself
+     (docHtml), which is saved with the job on the server. Until the server file store is connected (FM_CONFIG.filesEndpoint,
+     HANDOFF §49), the file store is only the sender's browser, so the customer's page reads docHtml. The fingerprint check
+     on the page still proves it's the same document that was sent. */
+  var KEEP_DOC = LIVE && !(window.FM_CONFIG && window.FM_CONFIG.filesEndpoint);
+  function withDoc(req, html) { if (KEEP_DOC) req.docHtml = html; return req; }
+  function docOf(c, req) {
+    return c.files.get('sign-' + req.id).then(function (blob) { return blob ? blob.text() : null; }, function () { return null; })
+      .then(function (t) { return t || req.docHtml || null; });
+  }
 
   /* ---------- sending ---------- */
   function send(c, j, co) {
@@ -63,7 +73,7 @@
       if (!made.ok) throw new Error(made.problems.join(' '));
       return c.files.put('sign-' + made.request.id, new Blob([html], { type: 'text/html' })).then(function () {
         c.ui.sgErr = null; c.ui.sgCopied = null;
-        saveReq(c, j.jobCode, co ? co.id : null, made.request, (co ? 'Change order ' + co.number : 'Contract') + ' sent for signature in the tool by ' + c.me().name + ': ' + buyer.name + ', then ' + (fm ? fm.name : '—') + '. Link expires ' + c.longDate(made.request.expiresOn) + '.');
+        saveReq(c, j.jobCode, co ? co.id : null, withDoc(made.request, html), (co ? 'Change order ' + co.number : 'Contract') + ' sent for signature in the tool by ' + c.me().name + ': ' + buyer.name + ', then ' + (fm ? fm.name : '—') + '. Link expires ' + c.longDate(made.request.expiresOn) + '.');
         c.render();
       });
     }).catch(function (e) { err(c, e.message); });
@@ -78,7 +88,7 @@
         { jobCode: j.jobCode, buyer: buyer, acknowledgementOnly: true, tokens: [token()], today: c.TODAY, at: nowAt(c), by: c.me().name, project: j.projectName || j.customer });
       if (!made.ok) throw new Error(made.problems.join(' '));
       return c.files.put('sign-' + made.request.id, new Blob([html], { type: 'text/html' })).then(function () {
-        c.store.update(j.jobCode, function (x) { x.designSign = { provider: 'fm', request: made.request, version: version }; return x; }, 'Design version ' + version + ' sent to ' + buyer.name + ' to approve, by ' + c.me().name + '.', c.me().name);
+        c.store.update(j.jobCode, function (x) { x.designSign = { provider: 'fm', request: withDoc(made.request, html), version: version }; return x; }, 'Design version ' + version + ' sent to ' + buyer.name + ' to approve, by ' + c.me().name + '.', c.me().name);
         c.ui.sgErr = null; c.render();
       });
     }).catch(function (e) { err(c, e.message); });
@@ -121,7 +131,7 @@
     var v = E.varsFor(j, { sender: from, link: url, expires: req.expiresOn, coNumber: req.coNumber });
     v.first = String(signer.name || '').split(/[ &]/)[0]; v.name = signer.name;
     var m = E.compose(k, v, (c.store.settings ? c.store.settings() : {}).emailTemplates);
-    return { subject: m.subject, body: m.body, mailto: E.mailto(signer.email, m) };
+    return { subject: m.subject, body: m.body, html: m.html, mailto: E.mailto(signer.email, m) };
   }
   function outPanel(c, j, req, key) {
     var esc = c.esc, next = S.nextSigner(req), st = S.status(req, c.TODAY);
@@ -190,6 +200,51 @@
       '<button class="fmp1-btn fmp1-btn--primary" data-sgrecord="' + esc(key) + '"' + (disabled ? ' disabled' : '') + '>Mark signed</button>' +
       (U.errors ? '<ul class="p2-small sg-errs" role="alert">' + U.errors.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
   }
+  /* ---------- a change order signed outside the tool, added already executed (2.17.3, HANDOFF §51) ---------- */
+  function dollars(v) {
+    v = String(v == null ? '' : v).trim(); if (!v) return null;
+    var neg = /^\(.*\)$/.test(v) || /^[-−–]/.test(v), n = parseFloat(v.replace(/[^0-9.]/g, ''));
+    return isNaN(n) ? NaN : Math.round(n * 100) * (neg ? -1 : 1);
+  }
+  function newCoForm(c, j) {
+    var esc = c.esc, U = c.ui.sgNew, held = HELD[j.jobCode + ':newco'], n = (j.changeOrders || []).length + 1;
+    function fl(label, attrs, val, type) { return '<label class="p2-fld"><span>' + label + '</span><input class="fmp1-input"' + (type ? ' type="' + type + '"' : '') + ' ' + attrs + ' value="' + esc(val == null ? '' : val) + '"></label>'; }
+    return '<div class="fmp1-card p2-pad sg-newco"><div class="p2-between"><span class="fmp1-eyebrow">Add change order ' + n + ', already signed</span></div>' +
+      '<p class="p2-small fmp1-muted">For a change order written up and signed somewhere else (on paper, in the old quote tool, by email). Enter it as signed. Nothing is re-priced: the amount is what the buyer signed for. It goes straight through: contract total, its own invoice, and the new delivery date if there is one.</p>' +
+      '<div class="p2-form">' +
+      '<label class="p2-fld" style="flex:1 1 100%"><span>What it\'s for (as on the signed copy)</span><input class="fmp1-input" data-sgnewf="what" data-autofocus value="' + esc(U.what || '') + '" placeholder="e.g. Added scribe and crown, plus shipping"></label>' +
+      fl('Total the buyer signed for ($)', 'data-sgnewf="amount" inputmode="decimal" placeholder="451.70"', U.amount) +
+      fl('Sales tax in that total ($)', 'data-sgnewf="tax" inputmode="decimal" placeholder="0.00"', U.tax) +
+      fl('What it costs us ($, optional)', 'data-sgnewf="cost" inputmode="decimal"', U.cost) +
+      fl('Date signed', 'data-sgnewf="signedOn" max="' + c.TODAY + '"', U.signedOn, 'date') +
+      '<label class="p2-fld"><span>How it was signed</span><select class="fmp1-input" data-sgnewf="method">' + Object.keys(S.OUTSIDE).map(function (k) { return '<option value="' + k + '"' + (U.method === k ? ' selected' : '') + '>' + esc(S.OUTSIDE[k].label) + '</option>'; }).join('') + '</select></label>' +
+      fl('New delivery date (optional)', 'data-sgnewf="newDate"', U.newDate, 'date') +
+      '</div><div class="p2-form">' +
+      '<label class="fmp1-btn p2-filebtn">' + (held ? 'Choose a different file' : 'Choose the signed copy') + '<input type="file" data-sgfile="newco" accept=".pdf,.jpg,.jpeg,.png,.heic"></label>' +
+      (held ? '<span class="p2-small">' + esc(held.name) + ' · ' + FF.size(held.bytes) + '</span>' : '<span class="p2-small fmp1-faint">PDF or photos of every signed page</span>') +
+      '<label class="p2-row p2-small"><input type="checkbox" data-sgnewf="buyer"' + (U.buyer ? ' checked' : '') + '> The buyer signed and dated it</label></div>' +
+      (U.warned && U.warnings && U.warnings.length ? '<div class="fmp1-note fmp1-note--info p2-small" role="status"><span>' + U.warnings.map(esc).join(' ') + ' Press <b>Add it as signed</b> again if that\'s right.</span></div>' : '') +
+      (U.errors ? '<ul class="p2-small sg-errs" role="alert">' + U.errors.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
+      '<div class="p2-row"><button class="fmp1-btn fmp1-btn--primary" data-sgnewsave>Add it as signed</button><button class="fmp1-btn fmp1-btn--quiet" data-sgnewcancel>Cancel</button></div></div>';
+  }
+  function saveNewCo(c, j) {
+    var U = c.ui.sgNew, held = HELD[j.jobCode + ':newco'], who = c.me().name, n = (j.changeOrders || []).length + 1, id = j.jobCode + '-co' + n;
+    while ((j.changeOrders || []).some(function (x) { return x.id === id; })) id += 'b';
+    var r = window.FMChangeOrder.signedElsewhere({ number: n, what: U.what, amountCents: dollars(U.amount), taxCents: dollars(U.tax), costCents: dollars(U.cost), signedOn: U.signedOn,
+      method: U.method, newDeliveryDate: U.newDate || null, buyerSignedAll: U.buyer, by: who, file: held ? { name: held.name, bytes: held.bytes, sha256: held.sha256 } : {} },
+      { today: c.TODAY, methods: S.OUTSIDE, contractedOn: j.contractedOn });
+    if (!r.ok) { U.errors = r.problems; c.render(); return; }
+    if (r.warnings.length && !U.warned) { U.warned = true; U.warnings = r.warnings; U.errors = null; c.render(); return; }
+    var all = j.documents || [], seq = all.length + 1; while (all.some(function (d) { return d.id === j.jobCode + '-doc' + seq; })) seq++;
+    var co = Object.assign(r.co, { id: id }), d = Object.assign({ id: j.jobCode + '-doc' + seq, jobCode: j.jobCode, type: held.blob.type }, r.document);
+    c.files.put(d.id, held.blob).then(function () {
+      delete HELD[j.jobCode + ':newco']; c.ui.sgNew = null; c.ui.sgUp = null;
+      c.store.update(j.jobCode, function (x) { x.changeOrders = (x.changeOrders || []).concat([co]); x.documents = (x.documents || []).concat([d]); return x; }, r.log, who);
+      window.P2Flows.coSigned(c, j.jobCode, id, S.OUTSIDE[co.outside.method].label.toLowerCase() + ', signed outside the tool', co.outside.signedOn);
+      c.render();
+    }, function (e) { U.errors = ['The signed copy couldn\'t be saved (' + (e && e.message || 'file storage') + '). Nothing was added. Try again.']; c.render(); });
+  }
+
   /* On a change order card while it waits for a signature. */
   /* Who signs, editable right here (owner, Nov 20: "asks for an email but no way to fix it"). Saved on the job as you go, and logged.
      ack: an acknowledgement-only change order, which nobody countersigns. Returns { html, problems }. */
@@ -276,13 +331,13 @@
   function thanks(c, hit, req, me, tk) {
     var esc = c.esc, done = S.status(req, c.TODAY) === 'completed', when = me.signedAt ? S.when(me.signedAt).replace(/ \(.*$/, '') : '', design = req.kind === 'design';
     var j = c.store.job(hit.job.jobCode), items = [];
-    if (design) items = ['Fremont Makers adds the cabinet SKUs and prices the design you approved.', 'You\'ll get the estimate, then the contract to sign.'];
-    else if (!done) items = ['Fremont Makers countersigns next (usually within a day).', 'Then you\'ll get the signed copy, with its certificate page' + (req.kind === 'contract' ? ', and your deposit invoice' : '') + ', by email.'];
+    if (design) items = ['Next, we add the cabinets and price the design you approved.', 'You\'ll get the estimate, then the contract to sign.'];
+    else if (!done) items = ['We countersign next, usually within a day.', 'Then you\'ll get the signed copy, with its certificate page' + (req.kind === 'contract' ? ', and your deposit invoice' : '') + ', by email.'];
     else if (me.role === 'fremont' && req.kind === 'contract') {
       var inv = (j.invoices || []).filter(function (i) { return i.number; }), tax = inv.reduce(function (t, i) { return t + (i.taxCents || 0); }, 0);
       items = ['The signed copy with its certificate is filed under Documents.', inv.length ? inv.length + ' invoice' + (inv.length > 1 ? 's' : '') + ' issued (' + inv.map(function (i) { return i.number; }).join(', ') + '), including ' + c.money(tax) + ' sales tax.' : 'Invoices: open the Invoices tab to issue them.',
         'The deposit invoice is ready to send to the customer.', j.financeSent ? 'Sent to finance.' : 'The executed agreement and invoices are ready to send to finance.', 'Next step: collect the deposit, then place the factory order.'];
-    } else if (done) items = req.kind === 'contract' ? ['Everyone has signed. Your copy includes a certificate page showing who signed and when.', 'Your deposit invoice comes by email next.'] : ['Everyone has signed. Your copy includes a certificate page.'];
+    } else if (done) items = req.kind === 'contract' ? ['Everyone has signed, and you\'re one step closer to your new space. Your copy includes a certificate page showing who signed and when.', 'Your deposit invoice comes by email next.'] : ['Everyone has signed. Your copy includes a certificate page.'];
     var staff = me.role === 'fremont';
     return '<div class="sg-done" role="status"><span class="sg-tick" aria-hidden="true">✓</span>' +
       '<h1 class="fmp1-h sg-h1">' + (design ? 'Approved' : req.acknowledgementOnly ? 'Acknowledged' : done && staff ? 'Fully executed' : 'Signed') + '. Thank you, ' + esc(me.name.split(' ')[0]) + '.</h1>' +
@@ -290,7 +345,7 @@
       '<ul class="sg-next">' + items.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
       '<p class="p2-row p2-wrap" style="justify-content:center">' + (done && !design ? '<button class="fmp1-btn fmp1-btn--primary" data-sgsigned="' + esc(tk) + '">View or save ' + (staff ? 'the' : 'your') + ' signed copy</button>' : '') +
       (staff ? '<a class="fmp1-btn" href="#/job/' + encodeURIComponent(j.jobCode) + '/' + (req.kind === 'contract' ? 'invoices' : req.kind === 'design' ? 'elevations' : 'changes') + '">Go to the project</a>' : '') + '</p>' +
-      (staff ? '' : '<p class="p2-small fmp1-faint">You can close this page. Questions? Reply to the email that brought you here.</p>') + '</div>';
+      (staff ? '' : '<p class="p2-small fmp1-faint">You can close this page. If anything comes up, reply to the email that brought you here; we\'re glad to help.</p>') + '</div>';
   }
   /* Initials and signatures written into the agreement (the countersigner's view and the signed copy). */
   function fillSigned(html, req, c) {
@@ -311,9 +366,14 @@
   function after(c, tk) {
     var hit = findByToken(c, tk); if (!hit) return;
     var box = document.querySelector('[data-sgdoc]'), U = c.ui.sg || {}, ck = S.check(hit.req, tk, c.TODAY), me = ck.signer;
-    if (box) c.files.get('sign-' + hit.req.id).then(function (blob) {
-      if (!blob) { box.innerHTML = '<p class="p2-small">This request was sent from a different browser, so the preview can\'t show the frozen document. Live, the server shows it.</p>'; return; }
-      return blob.text().then(function (html) {
+    if (box) docOf(c, hit.req).then(function (html) {
+      if (!html) {
+        box.innerHTML = LIVE ? '<p class="p2-small"><b>The document didn\'t load.</b> Please reply to the email that brought you here and we\'ll send a new link.</p>'
+          : '<p class="p2-small">This request was sent from a different browser, so the preview can\'t show the frozen document. Live, the document travels with the request.</p>';
+        [].forEach.call(document.querySelectorAll('[data-sgnextinit]'), function (b) { b.disabled = true; });   // nothing to go to: say so instead of a Start that does nothing
+        return;
+      }
+      return Promise.resolve(html).then(function (html) {
         box.innerHTML = fillSigned(html, hit.req, c); fit(box);
         if (me && me.role === 'buyer' && ck.ok) (hit.req.initials || []).forEach(function (k) {
           var b = box.querySelector('[data-initial="' + k + '"]'), sec = box.querySelector('[data-initial-sec="' + k + '"]'); if (!b) return;
@@ -347,7 +407,7 @@
 
   /* When the last person signs: the signed copy (document + certificate) goes into Documents, and the job or change order moves on. */
   function finish(c, hit, req) {
-    return c.files.get('sign-' + req.id).then(function (blob) { return blob ? blob.text() : ''; }).then(function (html) {
+    return docOf(c, req).then(function (html) { return html || ''; }).then(function (html) {
       var full = fillSigned(html, req, c) + S.renderCertificate(req, { logoHTML: window.FMQuote ? window.FMQuote.logoHTML({}) : '' });
       return sha(full).then(function (h) {
         var j = c.store.job(hit.job.jobCode), id = j.jobCode + '-signed-' + req.id.slice(-8);
@@ -439,6 +499,9 @@
     if (t.hasAttribute('data-sgoutcancel')) { c.store.update(j.jobCode, function (x) { x.esign = { state: 'none' }; return x; }, 'Outside signature canceled by ' + c.me().name + '. Pricing is unlocked.', c.me().name); c.render(); return true; }
     if (t.dataset.sgcoout) { c.ui.sgCoOut = c.ui.sgCoOut === t.dataset.sgcoout ? null : t.dataset.sgcoout; c.ui.sgUp = { key: t.dataset.sgcoout, method: 'email_pdf', signedOn: c.TODAY }; c.render(); return true; }
     if (t.dataset.sgrecord) { record(c, j, t.dataset.sgrecord); return true; }
+    if (j && t.hasAttribute('data-sgnew')) { c.ui.sgNew = { job: j.jobCode, method: 'paper', signedOn: c.TODAY }; c.ui.co = null; c.render(); return true; }
+    if (j && t.hasAttribute('data-sgnewcancel')) { c.ui.sgNew = null; delete HELD[j.jobCode + ':newco']; c.render(); return true; }
+    if (j && t.hasAttribute('data-sgnewsave') && c.ui.sgNew) { saveNewCo(c, j); return true; }
     return false;
   }
   function record(c, j, key) {
@@ -456,7 +519,7 @@
       var open = T.req && T.req.status === 'out' ? S.cancel(T.req, c.me().name, 'signed outside the tool instead', nowAt(c)).request : null;
       if (T.co) {
         c.store.update(j.jobCode, function (x) { x.documents = (x.documents || []).concat([d]); if (open) x.changeOrders.forEach(function (y) { if (y.id === T.co.id) y.esign = { provider: 'fm', request: open }; }); return x; }, rr.log.replace('Signed outside the tool', 'Change order ' + T.co.number + ' signed outside the tool'), c.me().name);
-        window.P2Flows.coSigned(c, j.jobCode, T.co.id, S.OUTSIDE[U.method].label.toLowerCase() + ', signed copy uploaded');
+        window.P2Flows.coSigned(c, j.jobCode, T.co.id, S.OUTSIDE[U.method].label.toLowerCase() + ', signed copy uploaded', U.signedOn);
       } else {
         c.store.update(j.jobCode, function (x) { x.esign = Object.assign(rr.state, open ? { canceledRequest: open.id } : {}); x.documents = (x.documents || []).concat([d]); return x; }, rr.log, c.me().name);
         window.P2Flows.contracted(c, c.store.job(j.jobCode), S.OUTSIDE[U.method].label.toLowerCase() + ', signed copy uploaded');
@@ -473,6 +536,7 @@
     }
     if (el.hasAttribute('data-sgcancelwhy')) { c.ui.sgCancelWhy = el.value; return true; }
     if (el.dataset.sgoutf) { c.ui.sgOut = Object.assign(c.ui.sgOut || { method: 'dropbox_web' }, { method: el.value }); return true; }
+    if (el.dataset.sgnewf && c.ui.sgNew) { var NU = c.ui.sgNew; NU[el.dataset.sgnewf] = el.type === 'checkbox' ? el.checked : el.value; NU.warned = false; return true; }
     if (el.dataset.sgupf && c.ui.sgUp) { c.ui.sgUp[el.dataset.sgupf] = el.type === 'checkbox' ? el.checked : el.value; return true; }
     return false;
   }
@@ -512,6 +576,6 @@
     c.store.jobs().forEach(function (j) { var r = j.esign && j.esign.request; if (r && r.status === 'out') { var n = S.nextSigner(r); if (n && n.role === 'fremont') out.push({ jobCode: j.jobCode, kind: 'countersign', text: 'Countersign ' + j.customer + '\'s contract (' + n.name + ')', tab: 'contract' }); } });
     return out;
   }
-  window.P2Sign = { whoForm: whoForm, panel: outPanel, sendDesign: sendDesign, todo: todo, fillSigned: fillSigned, contractCard: contractCard, coBlock: coBlock, sendCO: sendCO, signedHow: signedHow, page: page, after: after, click: click, input: input, change: change, findByToken: findByToken };
+  window.P2Sign = { whoForm: whoForm, panel: outPanel, sendDesign: sendDesign, todo: todo, fillSigned: fillSigned, contractCard: contractCard, coBlock: coBlock, newCoForm: newCoForm, sendCO: sendCO, signedHow: signedHow, page: page, after: after, click: click, input: input, change: change, findByToken: findByToken };
   if (window.P2) window.P2.render();
 })();

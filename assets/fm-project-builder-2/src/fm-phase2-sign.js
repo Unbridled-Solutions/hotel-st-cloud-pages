@@ -232,8 +232,8 @@
     var lines = kind === 'copy'
       ? ['Hi ' + signer.name.split(' ')[0] + ',', '', 'Everyone has signed ' + req.title + '. Download your signed copy here:', url, '', 'Please save it for your records.']
       : ['Hi ' + signer.name.split(' ')[0] + ',', '', (kind === 'reminder' ? 'A quick reminder: ' : '') + 'Please ' + act + ' ' + what + ' (' + req.title + ') here:', url, '',
-         'The link is just for you and works until ' + longDate(req.expiresOn) + '. You can ask us for a paper copy at any time.'];
-    lines.push('', 'Thank you,', from || 'Fremont Makers');
+         'The link is just for you and works until ' + longDate(req.expiresOn) + '. If anything needs a second look, or you\'d like a paper copy, just reply.'];
+    lines.push('', 'Warmly,', String(from || '').replace(/,\s*Fremont Makers\s*$/i, '') || 'The Fremont Makers team', 'Fremont Makers · 719 Main St, Cañon City, CO');   // brand signature (2.17.0)
     var body = lines.join('\n');
     return { subject: subject, body: body, mailto: 'mailto:' + encodeURIComponent(signer.email) + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body) };
   }

@@ -57,7 +57,7 @@ test('books on the real jobs: reconcile finds Penrose invoice 1 has no check num
 test('record a payment: checks the amount, date, method and check number, then logs it', function () {
   var s = ST.create({ seed: SEED27 }), inv = s.job('FM-2609-314').invoices[2];
   var bad = s.recordPayment('FM-2609-314', inv.id, { amountCents: 999999, date: '2026-11-30', method: 'check', reference: '' }, 'Linds');
-  eq(bad.errors, ['That\'s more than the $2,243.74 still owed on this invoice.', 'The date can\'t be in the future.', 'Enter the check number.']);
+  eq(bad.errors, ['That\'s more than the $2,243.74 still owed on this invoice.', 'The date can\'t be in the future (today is 2026-10-27).', 'Enter the check number.']);
   var good = s.recordPayment('FM-2609-314', inv.id, { amountCents: 224374, date: '2026-10-27', method: 'check', reference: '3012' }, 'Linds', '2026-10-27T15:00:00Z');
   ok(good.ok);
   eq(FM.invoicePaidCents(s.job('FM-2609-314').invoices[2]), 224374);
@@ -231,6 +231,22 @@ test('Braddy CO 1: VSB30 3 → 2 (owner, Nov 6) reaches saved data, and the answ
   ST.upgrade(saved, seedS);
   eq([co.removed.length, co.removed[2].to, p.documents[2].flag, /Owner, Nov 6/.test(p.documents[2].note)], [3, 2, undefined, true]);
   eq(co.absorbedCents, 6291, 'the refund already covers it; absorbed unchanged');
+});
+
+test('payment received after the import date: saved data keeps its old today, setToday moves it forward (staging Dec 4)', function () {
+  var saved = JSON.parse(JSON.stringify(SEED)); saved.today = '2026-11-05';   // as staging saved it
+  var s = ST.create({ seed: SEED, storage: { load: function () { return saved; }, save: function () {} }, live: true });
+  var inv = s.job('FM-2609-276').invoices.filter(function (i) { return i.amountCents === 3678301; })[0];
+  ok(inv, 'Willow Creek invoice 2 ($36,783.01)');
+  var before = s.recordPayment('FM-2609-276', inv.id, { amountCents: 3678301, date: '2026-12-01', method: 'check', reference: '1115' }, 'Linds');
+  eq(before.errors, ['The date can\'t be in the future (today is 2026-11-05).'], 'the bug, without setToday');
+  eq(s.setToday('2026-12-04').today, '2026-12-04');
+  eq(s.setToday('2026-11-01').today, '2026-12-04', 'never moves back');
+  eq(s.setToday('12/4/2026').ok, false);
+  var r = s.recordPayment('FM-2609-276', inv.id, { amountCents: 3678301, date: '2026-12-01', method: 'check', reference: '1115' }, 'Linds', '2026-12-04T17:00:00Z');
+  ok(r.ok, JSON.stringify(r.errors));
+  eq(FM.invoicePaidCents(s.job('FM-2609-276').invoices.filter(function (i) { return i.id === inv.id; })[0]), 3678301);
+  eq(s.recordPayment('FM-2609-276', s.job('FM-2609-276').invoices[0].id, { amountCents: 1, date: '2026-12-05', method: 'check', reference: 'x' }, 'Linds').ok, false, 'tomorrow still refused');
 });
 
 console.log((results.length - failed) + ' passed, ' + failed + ' failed');

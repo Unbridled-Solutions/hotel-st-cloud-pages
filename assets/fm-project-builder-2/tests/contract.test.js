@@ -250,5 +250,17 @@ test('change orders: a charge or credit needs both signatures; a courtesy or no-
   eq(threw, 'Change order 5 was withdrawn.');
 });
 
+test('2.18.0: one payment due on delivery follows the install date, not the signing day', function () {
+  eq(K.defaultDueDates(TODAY, '2026-12-18', [100], ['delivery']), ['2026-12-18']);
+  eq(K.defaultDueDates(TODAY, '2026-12-18', [100], ['signing']), [TODAY]);
+  eq(K.defaultDueDates(TODAY, '2026-12-18', [50, 50], ['signing', 'delivery']), [TODAY, '2026-12-18']);
+  var base = { status: 'proposed', customer: 'Rod', signer: 'Rod S', buyerEmail: 'rod@example.com', project: 'Office kitchen', installAddress: '1 Main', installDate: '2026-12-18', totalCents: 251395, lineCount: 7, paymentPlan: [100], quoteProblems: 0,
+    fmSigner: { name: 'L', email: 'l@x.com' } };
+  var r = K.readiness(Object.assign({}, base, { dueDates: ['2026-12-18'], dueRules: ['delivery'] }), { today: TODAY });
+  ok(!r.blockers.some(function (b) { return /due date|past/.test(b.message); }), JSON.stringify(r.blockers));
+  var r2 = K.readiness(Object.assign({}, base, { dueDates: ['2026-10-01', '2026-10-02'], paymentPlan: [50, 50], dueRules: ['signing', 'date'] }), { today: TODAY });
+  ok(r2.blockers.some(function (b) { return b.id === 'duePast'; }));
+});
+
 console.log((results.length - failed) + ' passed, ' + failed + ' failed');
 if (isNode && failed) process.exit(1);

@@ -46,6 +46,41 @@ test('the dashboard to-dos: invoices to send and the finance package', function 
   eq(IV.todo([j], '2026-11-20').map(function (t) { return t.kind; }), ['invoice', 'finance']);
 });
 
+test('payments are verified like TJ\'s: full access, someone other than who recorded it; older payments count as checked', function () {
+  var p = { amountCents: 100000, date: '2026-11-20', method: 'check', reference: '1042', by: 'Tayler', at: '2026-11-20' };
+  ok(IV.needsVerify(p)); ok(!IV.needsVerify({ amountCents: 1, method: 'check' }), 'a payment from before 2.17 needs nothing');
+  eq(IV.verifyPayment(p, { name: 'Tayler', access: 'full' }).ok, false, 'not the person who recorded it');
+  eq(IV.verifyPayment(p, { name: 'Kristy', access: 'coordinator' }).ok, false, 'full access only');
+  var v = IV.verifyPayment(p, { name: 'Kristy', access: 'full' }, '2026-11-21');
+  ok(v.ok); eq(v.payment.verified, { by: 'Kristy', at: '2026-11-21' }); ok(!p.verified, 'the original is untouched'); ok(/verified by Kristy/.test(v.log));
+  eq(IV.verifyPayment(v.payment, { name: 'Lindsay', access: 'full' }).ok, false, 'not twice');
+});
+
+test('receipts: card and ACH right away; check and cash once verified; once', function () {
+  var card = { amountCents: 5000, method: 'card', by: 'Tayler' }, chk = { amountCents: 5000, method: 'check', reference: '9', by: 'Tayler' };
+  ok(IV.needsReceipt(card)); ok(!IV.needsReceipt(chk)); ok(IV.receiptWaits(chk));
+  eq(IV.markReceipt(chk, 'mail', 'Tayler').ok, false);
+  chk = IV.verifyPayment(chk, { name: 'Kristy', access: 'full' }).payment; ok(IV.needsReceipt(chk));
+  var r = IV.markReceipt(chk, 'mail', 'Tayler', '2026-11-21', 'rod@example.com'); ok(r.ok); ok(!IV.needsReceipt(r.payment));
+  eq(IV.markReceipt(r.payment, 'mail', 'Tayler').ok, false);
+  ok(!IV.needsReceipt({ amountCents: -5000, method: 'card', by: 'Tayler' }), 'no receipt for a refund');
+});
+
+test('trace follows each invoice from issued to paid; the desk lists what to do next', function () {
+  var j = job(); j.invoices = IV.issue(j, 'x').invoices;
+  var d = IV.desk([j, job('quote')], '2026-11-20');
+  eq([d.send.length, d.send[0].numbers, d.finance.length], [1, ['FM-2611-101-1'], 0]);
+  var u = job(); eq(IV.desk([u], '2026-11-20').issue.length, 1, 'not issued yet');
+  j.invoices[0] = IV.markSent(j.invoices[0], 'mail', 'Linds', '2026-11-19T09:00:00Z').invoice;
+  j.invoices[0].payments = [{ amountCents: 409542 - 29007 + 29007, date: '2026-11-20', method: 'check', reference: '1', by: 'Tayler' }];
+  var tr = IV.trace([j], '2026-11-20');
+  eq(tr.map(function (r) { return [r.number, r.sentAt, r.paid, r.toVerify]; }), [['FM-2611-101-1', '2026-11-19', true, 1], ['FM-2611-101-2', null, false, 0]]);
+  d = IV.desk([j], '2026-11-20'); eq([d.verify.length, d.receipt.length], [1, 0]);
+  j.invoices[1] = IV.markSent(j.invoices[1], 'mail', 'Linds', '2026-11-20').invoice;
+  eq(IV.desk([j], '2026-12-20').overdue.map(function (r) { return r.number; }), ['FM-2611-101-2']);
+  var t2 = job(); t2.testVoid = true; t2.invoices = IV.issue(t2, 'x').invoices; eq(IV.trace([t2], '2026-11-20').length, 0, 'test jobs stay out');
+});
+
 console.log('invoicing.test.js\n' + results.join('\n'));
 console.log((results.length - failed) + ' passed, ' + failed + ' failed');
 if (isNode && failed) process.exit(1);

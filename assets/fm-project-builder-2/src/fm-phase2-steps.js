@@ -6,13 +6,15 @@
  * and one "Next up" that says what to do and where:
  *   1 Start · 2 Design · 3 Estimate & contract · 4 Order & deliver · 5 Close out
  * Also the dashboard's Today list: what the team should do now across all projects. HANDOFF §41.
+ * 1.1.0 (owner, Nov 21): a project has started once it has a customer and a project name. The signer, their email, the
+ * install address and date are contract details: missing() lists them, and they become Next up at the contract.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.FMSteps = factory();
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var STEPS = [{ key: 'start', label: 'Start' }, { key: 'design', label: 'Design' }, { key: 'estimate', label: 'Estimate & contract' }, { key: 'order', label: 'Order & deliver' }, { key: 'close', label: 'Close out' }];
   var ORDER = ['quote', 'contract_signed', 'deposit_paid', 'factory_ordered', 'delivered', 'final_paid', 'complete'];
 
@@ -20,6 +22,17 @@
   function hasLines(j) { return (j.models || []).some(function (m) { return (m.lines || []).length; }) || !!(j.houses && j.houses.length) || j.stage !== 'quote' || j.source && j.source.system === 'legacy'; }
   function drawn(j) { return !!(j.elevations && (j.elevations.rooms || []).length); }
   function out(r) { return r && r.status === 'out'; }
+  function isEmail(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim()); }
+  /* What the contract still needs from the project: [{ key, label }] in the order to ask for them */
+  function missing(job) {
+    var c = job.contacts || {}, L = [];
+    if (blank(c.signer)) L.push({ key: 'signer', label: 'who signs' });
+    if (!isEmail(c.buyerEmail)) L.push({ key: 'buyerEmail', label: 'their email' });
+    if (blank(job.installAddress)) L.push({ key: 'installAddress', label: 'the install address' });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(job.deliveryDate || ''))) L.push({ key: 'installDate', label: 'the install date' });
+    return L;
+  }
+  function listed(L) { var w = L.map(function (x) { return x.label; }); return w.length < 2 ? w.join('') : w.slice(0, -1).join(', ') + ' and ' + w[w.length - 1]; }
 
   /*
    * Where a project is. opts.estimateStatus: FMEstimate.status(job).key ('approved' | 'changed' | 'none'), when known.
@@ -30,11 +43,11 @@
     if (job.stage === 'lost') return { steps: STEPS.map(function (s) { return { key: s.key, label: s.label, state: 'later' }; }), current: null, next: { text: 'This quote was lost. Reopen it from the Overview if it comes back.', tab: 'overview' } };
     var at = ORDER.indexOf(job.stage), c = job.contacts || {}, nxt = null, cur = null;
     var done = {
-      start: at >= 1 || (!blank(job.customer) && !blank(c.signer) && !blank(c.buyerEmail)),   // a signed contract has started, whatever's on file
+      start: at >= 1 || (!blank(job.customer) && !blank(job.projectName || job.customer)),   // a signed contract has started, whatever's on file
       design: at > 0 || !!job.designApproval || !!job.designApprovalSkipped || (!job.designFirst && hasLines(job)),
       estimate: at >= 1, order: at >= ORDER.indexOf('delivered'), close: at >= ORDER.indexOf('complete')
     };
-    if (!done.start) { cur = 'start'; nxt = { text: 'Add who signs and their email', tab: 'contract' }; }
+    if (!done.start) { cur = 'start'; nxt = { text: 'Add the customer and a project name', tab: 'contract' }; }
     else if (!done.design) {
       cur = 'design';
       var dr = job.designSign && job.designSign.request;
@@ -44,9 +57,10 @@
       cur = 'estimate';
       var es = opts.estimateStatus, r = job.esign && job.esign.request;
       if (!hasLines(job)) nxt = { text: 'Add the SKUs and price it', tab: 'estimate' };
-      else if (es && es.key !== 'approved') nxt = { text: es.key === 'changed' ? 'Approve the estimate again (it changed)' : 'Review and approve the estimate', tab: 'estimate' };
+      else if (es && es.key !== 'approved') nxt = { text: es.key === 'changed' ? 'Approve the estimate again (it changed)' : 'Review and approve the estimate', tab: 'estimate', cta: 'Review the estimate' };
       else if (out(r) || (job.esign && (job.esign.state === 'out_for_signature' || job.esign.state === 'buyer_signed'))) nxt = { text: job.esign.state === 'buyer_signed' ? 'Countersign the contract' : 'Waiting on the buyer to sign the contract', tab: 'contract' };
-      else nxt = { text: 'Build and send the contract', tab: 'contract' };
+      else if (missing(job).length) { var ms = listed(missing(job)); nxt = { text: 'Add ' + ms + ' for the contract', tab: 'contract', cta: 'Add details' }; }
+      else nxt = { text: 'Estimate approved and locked. Build the contract from it', tab: 'contract', cta: 'Build the contract' };
     } else if (!done.order) {
       cur = 'order';
       nxt = job.stage === 'contract_signed' ? { text: 'Collect the deposit', tab: 'invoices' } : job.stage === 'deposit_paid' ? { text: 'Place the factory order', tab: 'overview', action: 'factory' } : { text: 'Record the delivery or pickup', tab: 'overview', action: 'deliver' };
@@ -92,5 +106,5 @@
     return list.sort(function (a, b) { return rank[a.kind] - rank[b.kind]; });
   }
 
-  return { VERSION: VERSION, STEPS: STEPS, of: of, today: today };
+  return { VERSION: VERSION, STEPS: STEPS, of: of, today: today, missing: missing };
 }));

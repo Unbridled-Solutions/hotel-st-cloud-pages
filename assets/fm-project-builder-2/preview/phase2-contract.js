@@ -36,7 +36,7 @@
     return '<h2 class="fmp1-h cb-h">1. Buyer, site and schedule</h2><p class="p2-small fmp1-muted">Who signs, where the cabinets go, and when each payment is due. The deposit is always due on signing.</p>' +
       P.details.replace('<details class="p2-ctdet"', '<details class="p2-ctdet" open');
   }
-  function s2(c, j, P) {
+  function s2(c, j, P, u) {
     var esc = c.esc, $f = c.money, t = ES.totals(j), st = ES.status(j), a = st.approval;
     var rows = t.models.map(function (m) { return '<li><span>' + esc(m.name) + (m.homes > 1 ? ' × ' + m.homes + ' homes' : '') + ' · ' + m.lines + ' cabinet line' + (m.lines === 1 ? '' : 's') + '</span><b>' + $f(m.totalCents) + '</b></li>'; }).join('') +
       t.extras.rows.map(function (x) { return '<li><span>' + esc(x.label) + '</span><b>' + $f(x.amountCents + x.taxCents) + '</b></li>'; }).join('');
@@ -46,17 +46,28 @@
       (a ? '<span class="p2-small fmp1-faint">Approved by ' + esc(a.by) + (a.at ? ' on ' + c.longDate(String(a.at).slice(0, 10)) : '') + ' at ' + $f(a.totalCents) + '</span>' : '') +
       '<ul class="p2-list p2-small">' + rows + '<li><span>Sales tax (in the total)</span><b>' + $f(t.taxCents) + '</b></li></ul>' +
       '<p class="p2-small">' + (p.assemblyHours ? 'Assembly included: ' + p.assemblyHours + ' h per home.' : 'Assembly not included; the buyer assembles.') + (j.deliveryDate ? ' Delivery / install estimate ' + c.longDate(j.deliveryDate) + '.' : '') + '</p>' +
-      '<a class="fmp1-btn' + (st.key === 'approved' ? ' fmp1-btn--quiet' : ' fmp1-btn--primary') + '" href="#/job/' + encodeURIComponent(j.jobCode) + '/estimate">' + (st.key === 'approved' ? 'Open the estimate' : 'Go to the estimate and approve it') + '</a></div>' +
+      approveHere(c, j, st, u) + '</div>' +
       (j.designFirst ? '<p class="p2-small">' + (j.designApproval ? '✓ Design version ' + j.designApproval.version + ' approved by the customer.' : j.designApprovalSkipped ? 'Priced before design approval: ' + esc(j.designApprovalSkipped.reason) : '<b style="color:var(--fmp1-alert-ink)">The customer hasn\'t approved the design yet.</b>') + '</p>' : '') + P.ack;
   }
+  /* Approve the estimate right here (owner, Nov 21: the approve button was hard to find), or go to its Review page. */
+  function approveHere(c, j, st, u) {
+    var esc = c.esc, $f = c.money, ES = window.FMEstimate, PE = window.P2Estimate, review = '#/job/' + encodeURIComponent(j.jobCode) + '/estimate/review';
+    if (st.key === 'approved') return '<a class="fmp1-btn fmp1-btn--quiet" href="' + review + '">Open the estimate review</a>';
+    var bk = window.P2PriceBook ? window.P2PriceBook.saved(c) : null, r = ES.review(j, PE ? PE.recFor(j) : null, bk ? { book: bk } : {}), warns = r.flags.filter(function (f) { return f.level === 'warn'; }).length;
+    var can = PE && PE.editable(j);
+    if (!r.ok) return '<p class="p2-small" style="color:var(--fmp1-alert-ink)">' + r.errors + ' problem' + (r.errors > 1 ? 's' : '') + ' to fix on the estimate before it can be approved.</p><a class="fmp1-btn fmp1-btn--primary" href="' + review + '">Review the estimate</a>';
+    return '<p class="p2-small">' + (r.marginPct == null ? '' : 'Margin <b>' + r.marginPct.toFixed(1) + '%</b>' + (r.targetMarginPct != null ? ' (target ' + r.targetMarginPct + '%)' : '') + '. ') + (warns ? warns + ' warning' + (warns > 1 ? 's' : '') + ' to look over first.' : 'No warnings.') + '</p>' +
+      '<div class="p2-row">' + (can ? '<button class="fmp1-btn fmp1-btn--primary" data-cbapprove>Approve this estimate at ' + $f(r.totals.totalCents) + '</button>' : '') + '<a class="fmp1-btn' + (can ? ' fmp1-btn--quiet' : ' fmp1-btn--primary') + '" href="' + review + '">See the full review</a></div>' +
+      (u && u.apErr ? '<p class="p2-small" role="alert" style="color:var(--fmp1-alert-ink)">' + esc(u.apErr) + '</p>' : '');
+  }
   function s3(c, j, P, u) {
-    var esc = c.esc, T = j.contractTerms || {}, on = !T.exhibitOff, elev = j.elevations && (j.elevations.rooms || []).length;
+    var esc = c.esc, T = j.contractTerms || {}, on = !T.exhibitOff, elev = j.elevations && (j.elevations.rooms || []).length, ms = window.P2Elev && window.P2Elev.modeState ? window.P2Elev.modeState(j) : null;
     var docs = (j.documents || []).filter(function (d) { return !d.removed && (d.kind === 'supporting' || (d.uploadedBy && d.kind !== 'contract' && d.changeOrder == null)); });
     var picks = docs.map(function (d) { var k = FF ? FF.key(d) : d.file, ck = T.exhibitDocs && T.exhibitDocs[k];
       return '<label class="cb-doc-pick"><input type="checkbox" data-cbexdoc="' + esc(k) + '"' + (ck ? ' checked' : '') + (on && !P.out ? '' : ' disabled') + '> <span><b>' + esc(d.title || d.file) + '</b><span class="p2-small fmp1-faint">' + esc((FF && FF.CATEGORIES[d.category] ? FF.CATEGORIES[d.category].label : d.kind) || '') + ' · ' + esc(d.file) + '</span></span></label>'; }).join('');
     return '<h2 class="fmp1-h cb-h">3. Exhibit A</h2><p class="p2-small fmp1-muted">What\'s attached to the agreement and part of it. The Final Job Quote always is; the elevation sheets are when the project has them.</p>' +
       '<label class="p2-row p2-small"><input type="checkbox" data-cbexon' + (on ? ' checked' : '') + (P.out ? ' disabled' : '') + '> List Exhibit A in the agreement</label>' +
-      '<ul class="p2-list p2-small"><li><span>Final Job Quote' + ((j.models || []).length > 1 ? 's' : '') + '</span><b>✓ always attached</b></li><li><span>Elevation sheets</span><b>' + (elev ? (j.elevAck ? '✓ attached, marked preliminary' : '✓ attached') : 'none drawn') + '</b></li></ul>' +
+      '<ul class="p2-list p2-small"><li><span>Final Job Quote' + ((j.models || []).length > 1 ? 's' : '') + '</span><b>✓ always attached</b></li><li><span>Elevation sheets</span><b>' + (ms ? (ms.mode === 'customer' ? '✓ ' : '') + ms.exhibit : elev ? (j.elevAck ? '✓ attached, marked preliminary' : '✓ attached') : 'none drawn') + '</b></li></ul>' +
       '<b class="p2-small">Supporting documents (plans, photos, specs from the Documents tab)</b>' + (picks ? '<div class="cb-picks">' + picks + '</div>' : '<p class="p2-small fmp1-faint">None uploaded. Add architectural plans or photos on the Documents tab to attach them here.</p>') +
       '<p class="p2-small fmp1-faint">Each ticked document follows the agreement as an addendum (A-1, A-2…) and is covered by the document\'s fingerprint when it\'s sent.</p>';
   }
@@ -94,6 +105,11 @@
     if (d.cbstep != null) { u.step = +d.cbstep; c.render(); var l = document.querySelector('.cb-left'); if (l && l.scrollIntoView) l.scrollIntoView({ block: 'start' }); return true; }
     if (d.ctfix) {   // a Fix link: open the step that has the field, then let the Contract tab focus it
       var map = { 'ct-fmsigner': 4, 'ct-elack': 1 }; u.step = map[d.ctfix] != null ? map[d.ctfix] : 0; c.render(); return false;
+    }
+    if (t.hasAttribute('data-cbapprove')) {   // approve the estimate from Price and scope
+      var bk = window.P2PriceBook ? window.P2PriceBook.saved(c) : null, ap = window.FMEstimate.approve(j, c.me(), new Date().toISOString(), window.P2Estimate.recFor(j), bk ? { book: bk } : null);
+      if (!ap.ok) { u.apErr = ap.error; c.render(); return true; }
+      u.apErr = null; c.store.update(j.jobCode, function (x) { x.estimateApproval = ap.approval; return x; }, ap.log, c.me().name); c.render(); return true;
     }
     var frozen = j.esign && window.FMContract.isQuoteFrozen(j.esign.state); if (frozen) return false;
     if (d.cbspecialadd != null) { terms(c, j, function (T) { T.special = (T.special || []).concat([d.cbspecialadd]); }, d.cbspecialadd ? 'Special condition added: ' + d.cbspecialadd : null); c.render(); return true; }

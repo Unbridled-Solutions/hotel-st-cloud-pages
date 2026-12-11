@@ -8,6 +8,9 @@
  *   - Send to customer: the deposit is ready at signing; a progress invoice when the cabinets are ordered; the last one at
  *     delivery (or whenever its due date arrives). Change order invoices are ready when the change order is signed.
  *   - The package to finance: the executed agreement with its certificate, and every invoice, in one email.
+ * 1.1.0 (Nov 21, like TJ's payments): a payment recorded from 2.17 on carries who recorded it; someone else with full access
+ *   verifies it. Card and ACH receipts go out right away; check and cash receipts after the payment is verified. trace()
+ *   follows every invoice from issued to paid; desk() is the team's list of what to do next.
  * Without the server's email, the tool walks the team through it with their mail app; with it, it's one button. HANDOFF §39.
  */
 (function (root, factory) {
@@ -15,7 +18,7 @@
   else root.FMInvoicing = factory();
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   /* Finance: Sara Thorp, sthorp@unbridled.com (owner confirmed Nov 19). Full access can change it on the Users page. */
   var SETTINGS = { financeEmail: 'sthorp@unbridled.com', financeName: 'Sara Thorp' };
   var ORDER = ['quote', 'contract_signed', 'deposit_paid', 'factory_ordered', 'delivered', 'final_paid', 'complete'];
@@ -90,7 +93,7 @@
     var subject = 'Fremont Makers invoice' + (invs.length > 1 ? 's' : '') + ' ' + invs.map(function (i) { return i.number || i.label; }).join(', ') + ' · ' + (job.projectName || job.customer);
     var lines = ['Hi ' + name + ',', '', (invs.length > 1 ? 'Your invoices are attached:' : 'Your invoice is attached:')];
     invs.forEach(function (i) { lines.push('- ' + (i.number || '') + ' · ' + i.label + ': ' + money(i.amountCents) + (i.taxCents ? ' (includes ' + money(i.taxCents) + ' sales tax)' : '') + ', due ' + nice(i.dueDate)); });
-    lines.push('', PAY, '', 'Thank you,', from || 'Fremont Makers');
+    lines.push('', PAY, '', 'If anything on it raises a question, just reply and we\'ll sort it out.', '', 'Warmly,', String(from || '').replace(/,\s*Fremont Makers\s*$/i, '') || 'The Fremont Makers team', 'Fremont Makers · 719 Main St, Cañon City, CO');   // brand signature (2.17.0)
     var body = lines.join('\n');
     return { to: to, subject: subject, body: body, mailto: 'mailto:' + encodeURIComponent(to) + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body) };
   }
@@ -120,10 +123,83 @@
       var r = readyList(j, today);
       if (r.length) out.push({ jobCode: j.jobCode, kind: 'invoice', text: r.length + ' invoice' + (r.length > 1 ? 's' : '') + ' ready to send to ' + j.customer, tab: 'invoices' });
       if (issued(j) && !j.financeSent && j.esign && (j.esign.provider === 'fm' || j.esign.provider === 'outside' || j.esign.state === 'signed_on_paper')) out.push({ jobCode: j.jobCode, kind: 'finance', text: 'Send ' + j.customer + '\'s executed agreement and invoices to finance', tab: 'invoices' });
+      var pv = 0, pr = 0; live(j).forEach(function (inv) { (inv.payments || []).forEach(function (p) { if (needsVerify(p)) pv++; if (needsReceipt(p)) pr++; }); });
+      if (pv) out.push({ jobCode: j.jobCode, kind: 'verify', text: pv + ' payment' + (pv > 1 ? 's' : '') + ' from ' + j.customer + ' to verify', tab: 'invoices' });
+      if (pr) out.push({ jobCode: j.jobCode, kind: 'receipt', text: 'Send ' + j.customer + ' ' + (pr > 1 ? pr + ' receipts' : 'a receipt'), tab: 'invoices' });
     });
     return out;
   }
 
+  /* ---------- 1.1.0 · payments verified like TJ's, receipts, and the trace ---------- */
+  var RECEIPT_NOW = { card: true, ach: true };          // online payments: the receipt goes right away
+  var METHOD_LABEL = { check: 'Check', ach: 'ACH', card: 'Card', cash: 'Cash' };
+  function paidOf(inv) { return (inv.payments || []).reduce(function (t, p) { return t + p.amountCents; }, 0); }
+  /* Only payments recorded from 2.17 on (they carry `by`) are verified; older ones count as checked. */
+  function needsVerify(p) { return !!(p && p.by && !p.verified); }
+  function needsReceipt(p) { return !!(p && p.by && p.amountCents > 0 && !p.receipt && (RECEIPT_NOW[p.method] || p.verified)); }
+  function receiptWaits(p) { return !!(p && p.by && p.amountCents > 0 && !p.receipt && !RECEIPT_NOW[p.method] && !p.verified); }
+  function verifyPayment(p, user, at) {
+    user = user || {};
+    if (!p) return { ok: false, error: 'No such payment.' };
+    if (!p.by) return { ok: false, error: 'This payment was recorded before verifying started; it counts as checked.' };
+    if (p.verified) return { ok: false, error: 'Already verified by ' + p.verified.by + '.' };
+    if (blank(user.name)) return { ok: false, error: 'Sign in first.' };
+    if (user.access !== 'full') return { ok: false, error: 'Verifying a payment takes full access.' };
+    if (user.name === p.by) return { ok: false, error: 'Someone other than ' + p.by + ', who recorded it, verifies it.' };
+    var x = JSON.parse(JSON.stringify(p)); x.verified = { by: user.name, at: at || null };
+    return { ok: true, payment: x, log: 'Payment of ' + money(p.amountCents) + ' (' + (METHOD_LABEL[p.method] || p.method) + (p.reference ? ' ' + p.reference : '') + ') verified by ' + user.name + '.' };
+  }
+  function markReceipt(p, how, by, at, to) {
+    if (!p) return { ok: false, error: 'No such payment.' };
+    if (p.receipt) return { ok: false, error: 'The receipt already went out.' };
+    if (blank(by)) return { ok: false, error: 'Sign in first.' };
+    if (!RECEIPT_NOW[p.method] && p.by && !p.verified) return { ok: false, error: 'Check and cash receipts go out once the payment is verified.' };
+    var x = JSON.parse(JSON.stringify(p)); x.receipt = { how: how || 'mail', by: by, at: at || null, to: to || null };
+    return { ok: true, payment: x, log: 'Receipt for ' + money(p.amountCents) + ' sent to the customer' + (to ? ' (' + to + ')' : '') + ' by ' + by + '.' };
+  }
+  /* One row per issued invoice: where it is from issued to paid. */
+  function trace(jobs, today) {
+    var rows = [];
+    (jobs || []).forEach(function (j) {
+      if (j.testVoid || j.designTemplate || j.stage === 'quote' || j.stage === 'lost') return;
+      live(j).forEach(function (inv) {
+        var paid = paidOf(inv), pays = inv.payments || [], full = inv.amountCents > 0 ? paid >= inv.amountCents : paid <= inv.amountCents;
+        var st = stateOf(j, inv, today), overdue = !full && inv.amountCents > 0 && inv.sent && inv.dueDate && inv.dueDate < today;
+        rows.push({ jobCode: j.jobCode, customer: j.customer, project: j.projectName || '', invId: inv.id, number: inv.number || '', label: inv.label,
+          amountCents: inv.amountCents, paidCents: paid, dueDate: inv.dueDate || null, issued: !!inv.number,
+          sentAt: inv.sent ? String(inv.sent.at || '').slice(0, 10) : null, financeAt: j.financeSent ? String(j.financeSent.at || '').slice(0, 10) : null,
+          paidAt: full && pays.length ? pays[pays.length - 1].date : null, paid: full,
+          toVerify: pays.filter(needsVerify).length, toReceipt: pays.filter(needsReceipt).length,
+          state: overdue ? { key: 'overdue', label: 'Overdue since ' + nice(inv.dueDate) } : st });
+      });
+    });
+    return rows;
+  }
+  /* The team's desk: what to do next across every job, oldest first. */
+  function desk(jobs, today) {
+    var out = { issue: [], send: [], finance: [], verify: [], receipt: [], overdue: [] };
+    (jobs || []).forEach(function (j) {
+      if (j.testVoid || j.designTemplate || j.stage === 'quote' || j.stage === 'lost') return;
+      var base = { jobCode: j.jobCode, customer: j.customer, project: j.projectName || '' };
+      if (live(j).length && !issued(j)) out.issue.push(Object.assign({ text: 'Issue the invoices' }, base));
+      var r = readyList(j, today); if (r.length) out.send.push(Object.assign({ count: r.length, numbers: r.map(function (i) { return i.number || i.label; }), text: r.length + ' ready to send' }, base));
+      todo([j], today).forEach(function (t) { if (t.kind === 'finance') out.finance.push(Object.assign({ text: 'Executed agreement and invoices' }, base)); });
+      live(j).forEach(function (inv) {
+        (inv.payments || []).forEach(function (p, idx) {
+          var item = Object.assign({ invId: inv.id, idx: idx, number: inv.number || inv.label, amountCents: p.amountCents, method: p.method, reference: p.reference || '', date: p.date, by: p.by }, base);
+          if (needsVerify(p)) out.verify.push(item);
+          if (needsReceipt(p)) out.receipt.push(item);
+        });
+      });
+    });
+    out.overdue = trace(jobs, today).filter(function (t) { return t.state.key === 'overdue'; });
+    ['verify', 'receipt'].forEach(function (k) { out[k].sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }); });
+    out.overdue.sort(function (a, b) { return a.dueDate < b.dueDate ? -1 : 1; });
+    out.count = out.issue.length + out.send.length + out.finance.length + out.verify.length + out.receipt.length + out.overdue.length;
+    return out;
+  }
+
   return { VERSION: VERSION, SETTINGS: SETTINGS, money: money, taxSplit: taxSplit, issue: issue, issued: issued, ready: ready, readyList: readyList, stateOf: stateOf, markSent: markSent,
-           customerEmail: customerEmail, financeEmail: financeEmail, markFinanceSent: markFinanceSent, todo: todo };
+           customerEmail: customerEmail, financeEmail: financeEmail, markFinanceSent: markFinanceSent, todo: todo,
+           RECEIPT_NOW: RECEIPT_NOW, needsVerify: needsVerify, needsReceipt: needsReceipt, receiptWaits: receiptWaits, verifyPayment: verifyPayment, markReceipt: markReceipt, trace: trace, desk: desk };
 }));

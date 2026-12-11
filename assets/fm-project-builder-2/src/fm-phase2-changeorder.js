@@ -16,7 +16,7 @@
   else root.FMChangeOrder = factory();
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  var VERSION = '0.4.0-phase2';
+  var VERSION = '0.5.0-phase2';
 
   var REASONS = {
     backorder: 'Backordered item substituted',
@@ -482,9 +482,61 @@
     return null;
   }
 
+  /* ================= Signed outside the tool (2.17.3, HANDOFF §51) =================
+   * A change order that was written up and signed somewhere else (on paper, in the old /quote tool, by email)
+   * is added here already executed: what it's for, the amount the buyer agreed to, the date signed, and the
+   * signed copy. Nothing is re-priced; the amount is taken as signed.
+   * input: { number, what, amountCents, taxCents, costCents, signedOn, method, newDeliveryDate, buyerSignedAll, by,
+   *          file: { name, bytes, sha256 } }
+   * opts:  { today, methods: { key: { label } }, contractedOn }
+   * Returns { ok, problems[], warnings[], co, document, log }. `co` has status 'sent'; the caller then marks it signed
+   * on `signedOn` the same way as any other signed change order (contract total, its own invoice, delivery date).
+   */
+  var SIGNED_FILE = /\.(pdf|jpe?g|png|heic)$/i, SIGNED_MAX = 25 * 1024 * 1024;
+  function isCents(v) { return typeof v === 'number' && isFinite(v) && Math.round(v) === v; }
+  function signedElsewhere(input, opts) {
+    input = input || {}; opts = opts || {};
+    var P = [], W = [], methods = opts.methods || {}, f = input.file || {};
+    var amt = input.amountCents, tax = input.taxCents == null ? 0 : input.taxCents, cost = input.costCents == null ? null : input.costCents;
+    if (!(input.number >= 1)) P.push('The change order number is missing.');
+    if (blank(input.what)) P.push('Say what the change order is for (as written on the signed copy).');
+    if (!isCents(amt)) P.push('Enter the total the buyer agreed to, as on the signed copy. Use a minus sign for a credit, or 0.');
+    if (!isCents(tax)) P.push('Sales tax must be an amount in dollars and cents.');
+    else if (isCents(amt) && tax !== 0 && (Math.abs(tax) >= Math.abs(amt) || (tax < 0) !== (amt < 0))) P.push('The sales tax has to be part of the total (smaller than it, and the same sign).');
+    if (cost != null && !(isCents(cost) && cost >= 0)) P.push('What it costs us must be 0 or more (leave it blank if you don\'t know).');
+    if (!isISO(input.signedOn)) P.push('Enter the date it was signed.');
+    else if (opts.today && input.signedOn > opts.today) P.push('The signed date can\'t be in the future.');
+    else if (opts.contractedOn && input.signedOn < String(opts.contractedOn).slice(0, 10)) W.push('It\'s dated before the contract was signed (' + String(opts.contractedOn).slice(0, 10) + '). Check the date.');
+    if (!methods[input.method]) P.push('Choose how it was signed.');
+    if (input.newDeliveryDate && !isISO(input.newDeliveryDate)) P.push('The new delivery date isn\'t a date.');
+    if (!SIGNED_FILE.test(f.name || '')) P.push('Choose the signed copy (a PDF or a photo: JPG, PNG or HEIC).');
+    else if (!(f.bytes > 0)) P.push('The signed copy is empty.');
+    else if (f.bytes > SIGNED_MAX) P.push('The signed copy is over 25 MB. Scan it at a lower resolution.');
+    else if (!/^[0-9a-f]{64}$/i.test(f.sha256 || '')) P.push('The file\'s fingerprint couldn\'t be worked out. Choose it again.');
+    if (!input.buyerSignedAll) P.push('Check the buyer signed and dated it.');
+    if (blank(input.by)) P.push('Sign in so it\'s recorded under your name.');
+    if (isCents(amt) && amt === 0) W.push('The total is $0, so the contract total doesn\'t change and no invoice is made.');
+    var how = methods[input.method] ? methods[input.method].label : '';
+    var co = {
+      number: input.number, date: input.signedOn || null, kind: 'outside', status: 'sent',
+      amountCents: isCents(amt) ? amt : 0, taxCents: isCents(tax) ? tax : 0, costCents: cost,
+      reason: 'Signed outside the tool', note: String(input.what || '').trim(), removed: [], added: [],
+      newDeliveryDate: input.newDeliveryDate || null,
+      outside: { method: input.method || null, signedOn: input.signedOn || null, enteredBy: input.by || null, enteredOn: opts.today || null }
+    };
+    if (P.length) return { ok: false, problems: P, warnings: W, co: co };
+    return {
+      ok: true, problems: [], warnings: W, co: co,
+      document: { kind: 'change_order', source: input.method, file: f.name, bytes: f.bytes, sha256: f.sha256, signedOn: input.signedOn, uploadedBy: input.by, uploadedOn: opts.today || null,
+                  changeOrder: input.number, title: 'Change order ' + input.number + ', signed (' + how + ')' },
+      log: 'Change order ' + input.number + ' added as signed outside the tool (' + how + ', dated ' + input.signedOn + '): ' + co.note + ', ' + money(co.amountCents) +
+           (co.taxCents ? ' including ' + money(co.taxCents) + ' sales tax' : '') + '. Signed copy uploaded by ' + input.by + ': ' + f.name + '.'
+    };
+  }
+
   return { VERSION: VERSION, REASONS: REASONS, TYPES: TYPES, CLAIMS: CLAIMS, CHOICES: CHOICES, diffLines: diffLines, swapLine: swapLine, addLine: addLine,
            creditsOf: creditsOf, claimPending: claimPending, absorbedFor: absorbedFor, absorbedOnJob: absorbedOnJob, counts: counts, notice: notice,
            recordCredit: recordCredit, withdraw: withdraw, suggest: suggest, CHANGE_REASONS: CHANGE_REASONS, courtesy: courtesy, approve: approve, printed: printed,
            absorbedTotal: absorbedTotal, money: money, mergeLines: mergeLines, parseSkus: parseSkus, colorCheck: colorCheck, splitByColor: splitByColor,
-           priceChange: priceChange, choosePrice: choosePrice, invoiceFor: invoiceFor, suffixOf: suffixOf };
+           priceChange: priceChange, choosePrice: choosePrice, invoiceFor: invoiceFor, suffixOf: suffixOf, signedElsewhere: signedElsewhere };
 }));

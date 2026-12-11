@@ -1,6 +1,74 @@
 # Project Builder: release notes (new entries)
 
+**New in this package: the Dec 11 · v2.19.0 entry at the top. Under it, the v2.18.0 and v2.17.4 entries from the previous package (publish those too if they are not up yet; if they are, only add 2.19.0).**
+
 These go **at the top** of https://tools.fremontmakers.com/release-notes, newest first, above the 26 Oct entries. Don't change or remove the older entries. They describe the **new Project Builder at /projectbuilder**: label them that way and publish them when it goes live, or now marked "coming with the new Project Builder" if the owner prefers.
+
+## Dec 11, 2026 · v2.19.0 · page fingerprint 7951b8d6…d21c
+**A clearer path from estimate to contract, and an Overview that works as a dashboard**
+- **Approving an estimate now locks it.** The estimate shows a banner: **Estimate v1 approved and locked**, with the total, who approved it and when. To change it, use **Unlock to edit** (it asks you to confirm); approving again makes it v2.
+- Once an estimate has numbers, two buttons sit at the top: **Internal estimate** (shows cost, markup and margin, for us only) and **Customer estimate** (what the customer sees, no markup).
+- After you approve, the project tells you what's next: **Build the contract**. The "Next up" line at the top of every project is now the one place that says what to do, with one button for it, instead of the same action showing in several places.
+- The project's header buttons are trimmed to the ones you need right now. Occasional actions (Save as template, Duplicate project, Mark as test, Void) are under **More**.
+- **Overview** has a **Documents and PDFs** card with one-click shortcuts to everything the tool has made for the project: the **Internal estimate** and **Customer estimate** (draft or approved), the **Contract packet** and the signed contract, **Elevations**, every **Invoice** (open ones first) and each **Change order**. Each opens the same print or save PDF view as on its own tab.
+- **Overview** is now a quick dashboard: **Estimate** status, **Contract** (and the signed contract), **Invoices** with the open and paid ones as links, **Change orders**, and **The build** as the project moves along. The project cost summary and the design and emails cards stay.
+- **The five steps at the top and the tabs now share colors.** Design (amber) covers **Cabinets** and **Elevations**; Estimate & contract (green) covers **Estimate** and **Contract**; Order & deliver (blue) covers **Change orders**, **Invoices** and **Shipping**. Overview, Documents and Activity are neutral. The step you're working in is underlined, and the tabs for the project's current step are tinted.
+- Reload the page (close old tabs) to get this.
+
+## Dec 11, 2026 · v2.18.0 · page fingerprint 7951b8d6…d21c
+**Payment dates that follow delivery, elevations that are optional, and fillers with their size**
+- Each payment on a project can now be due **On signing**, **On delivery** or **On a date**. A payment due on delivery follows the project's delivery date, so a single "pay on delivery" order is no longer dated on the day it was signed. New plan choice: **Paid on delivery**.
+- After a contract is signed, use **Change delivery date** on the Contract tab when the timeline moves. Every unpaid payment due on delivery moves with it, and the reason is saved in Activity. In **Adjust schedule**, pick the rule per payment, or type a date to fix it.
+- **Elevations** now start with a choice: **We create them**, **Customer's own**, **To follow** or **Not needed**. For the customer's own, upload what they brought (Documents tab, "Customer's elevations"), add a note, mark **Reviewed and accepted as provided**, and tick which files go into the contract. Nothing is edited.
+- The contract no longer insists on elevations. **To follow** puts a red "Elevations to follow" line on the contract; **Not needed** sends it without any. The contract wording changes to match, so please read it before the first real use.
+- **Fillers** (like a 3″ filler) now show their measurement on the elevation drawing.
+- If you have the tool open, reload the page (close old tabs) to get this.
+
+## Dec 10, 2026 · v2.17.4 · page fingerprint 7951b8d6…d21c
+**Wholesale Cabinets quotations, and checking SKUs before they go in**
+- **New project** can now read a Wholesale Cabinets **quotation** PDF, not only an order. Upload it under **Cabinets › The supplier's SKUs** and every line comes in with the price you pay (not the crossed-out list price).
+- After you upload a supplier PDF, the SKUs it read are shown for you to check **before** anything is added: SKU, quantity, cost, and whether the lines add up to the PDF's subtotal. Use **Leave out** on a line that doesn't belong, then **Add these lines to the project**. If something looks wrong, choose **Not these, start over**.
+- Markup and sales tax are set on the next step, **Price**, as before.
+- If you have the tool open, reload the page (close old tabs) to get this.
+
+## Dec 5, 2026 · v2.17.3 · page fingerprint 7951b8d6…d21c
+**Change orders signed outside the tool**
+- On a job's **Change orders** tab, **Add a signed change order** adds one that was written up and signed somewhere else (on paper, in the old quote tool, or by email). Enter what it's for, the total the buyer signed for (with the sales tax in it), the date signed and how, and upload the signed copy.
+- It goes straight through as signed: the contract total goes up (or down, for a credit), it gets its own invoice due on the date signed, and the new delivery date applies if you entered one. The signed copy is filed under Documents.
+- When you upload a signed copy for a change order made in the tool (**Paper or emailed PDF** › **Mark signed**), the date signed you enter is now kept, instead of the day you uploaded it.
+- For Willow Creek's Change order 2, use **Mark signed** on its card (it's already in the tool), dated Nov 20.
+
+## Dec 4, 2026 · v2.17.2 · page fingerprint 7951b8d6…d21c
+**Fix: recording payments**
+- **Record payment** no longer says a date "can't be in the future" for checks received after Nov 5. You can now record Willow Creek's Dec 1 check on **Invoice 2**.
+- If a date really is in the future, the message now shows what today's date is.
+- Reload the page (close old tabs) after the update.
+
+## Nov 22, 2026 · v2.17.1 · page fingerprint 7951b8d6…d21c
+**Fixes from staging**
+- **Approving the drawings** in person or by email now works right after you press **Save version**. It no longer asks you to save a version you've already saved.
+- **E-signing:** the customer's signing page now shows the document with its initial boxes, and **Start** takes them to the first one. If you sent a signing link before this update, **send it again** so the customer gets one that works.
+- **The logo shows in sent emails** again, under your name and above the shop line.
+
+## Nov 21, 2026 · v2.17.0 · page fingerprint 7951b8d6…d21c
+**Invoices & payments, like TJ's**
+- A new **Invoices & payments** page under Company books shows what to do next on every signed job (invoices to issue or send, packages for finance, payments to verify, receipts to send, anything overdue) and traces each invoice from issued to paid.
+- Payments are now **verified** by someone with full access other than the person who recorded them. Card and ACH receipts can go right away; check and cash receipts go once the payment is verified.
+- Close-out also waits on payments to verify and on the package to finance.
+
+**Starting a project**
+- Only the customer and a project name are needed to start. Who signs, their email, the install address and the install date can wait until the contract, so an estimate or design is never held up. Review shows what's ready and what's still to add.
+
+**A price book, and an estimate Review like TJ's**
+- A new **Price book** under Company sets the markup for each kind of cabinet and part (wall, base, sink base, vanity, panels, fillers, toe kick and more), any **special SKUs**, and the **target** and **minimum margin**. Each kind shows what past jobs sold it at. Set each one, or press **Keep** to confirm the suggestion; the page counts how many are done.
+- New estimate lines take their markup from the price book. Lines already on a job keep theirs.
+- The estimate's **Review** now starts with **Approve**, shows the total, our cost and the margin against the target, groups what to check (elevations, price book, margins, math) with a button to fix each, and lists every line with its cost, markup, price and margin.
+- You can now **approve the estimate right from the contract's Price and scope step**, so a contract is never stuck waiting on it. The estimate also has a **Review and approve** button at the top.
+
+**Emails that sound like us**
+- Every customer email has been rewritten to be warm and clear, and ends with your name, the Fremont Makers logo and the shop line under it.
+
+**A darker sidebar** in Juniper Shadow, for contrast.
 
 ## Nov 20, 2026 · v2.16.0 · page fingerprint 03217c9b…fd41
 **Wholesale Cabinets emails go on their jobs by themselves**

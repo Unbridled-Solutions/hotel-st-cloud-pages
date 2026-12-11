@@ -274,6 +274,12 @@ test('anything drawn on top of something else is an error that says by how much'
   ok(L.issues.some(function (i) { return /overlaps W30(30|15) by 10/.test(i.text); }), JSON.stringify(L.issues.map(function (i) { return i.text; })));
 });
 
+test('drawings: a narrow filler still shows its measurement', function () {
+  var wall = { lengthIn: 63, base: [it({ sku: 'B24-SBW' }), it({ sku: 'BF3-SBW' }), it({ sku: 'B36-SBW' })] };
+  var svg = EL.svgElevation(EL.layoutWall(wall), { title: 'Filler wall', color: 'SBW' });
+  ok(svg.indexOf('>3″<') >= 0, 'the 3″ filler has its measurement on the drawing');
+});
+
 console.log('elevations.test.js\n' + results.join('\n'));
 console.log((results.length - failed) + ' passed, ' + failed + ' failed');
 if (isNode && failed) process.exit(1);

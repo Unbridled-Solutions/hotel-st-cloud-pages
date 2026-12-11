@@ -15,7 +15,7 @@
   else root.FMEstimate = factory(root.FMQuote);
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (Q) {
   'use strict';
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var STEPS = ['Cabinets', 'Assembly and delivery', 'Extras and discounts', 'Review and approve'];
   var SETTINGS = { minMarginPct: 20 };   // a line priced under this margin (after the manufacturer discount) is flagged
   var EXTRA_KINDS = { product: 'Product (taxed)', labor: 'Labor or install (not taxed)', discount: 'Discount or sale', other: 'Other, not taxed' };
@@ -68,30 +68,36 @@
    */
   function review(job, rec, opts) {
     opts = opts || {};
-    var min = opts.minMarginPct != null ? opts.minMarginPct : SETTINGS.minMarginPct, t = totals(job), flags = [], disc = (job.pricing && job.pricing.discountPctOfCost) || 0;
+    var PB = opts.book && typeof FMPriceBook !== 'undefined' ? FMPriceBook : null, bk = PB ? PB.book(opts.book) : null;   // the price book (HANDOFF §48), when the page passes one
+    var min = opts.minMarginPct != null ? opts.minMarginPct : bk ? bk.minMarginPct : SETTINGS.minMarginPct, t = totals(job), flags = [], disc = (job.pricing && job.pricing.discountPctOfCost) || 0;
     var lines = [];
     t.models.forEach(function (m, mi) {
-      if (m.error) flags.push({ level: 'error', text: m.name + ': ' + m.error });
+      if (m.error) flags.push({ level: 'error', group: 'math', text: m.name + ': ' + m.error });
       if (!m.priced) return;
       m.priced.lines.forEach(function (l, li) {
         var off = cents(l.costCents * disc / 100), net = l.costCents - off, price = l.noCharge ? 0 : l.totalCents - off, margin = price > 0 ? (price - net) / price * 100 : null;   // the discount comes off both our cost and the customer's price
-        var row = { model: m.name, modelIndex: mi, index: li, sku: l.sku, desc: l.description, qty: l.qty, costCents: l.costCents, netCostCents: net, markupPct: l.markupPct, priceCents: price, marginPct: margin, noCharge: l.noCharge, atCost: l.atCost };
-        if (!(l.unitCostCents > 0) && !l.noCharge) flags.push({ level: 'error', model: mi, line: li, text: l.sku + ' has no cost. Enter the supplier\'s price.' });
-        else if (l.atCost) flags.push({ level: 'warn', model: mi, line: li, text: l.sku + ' is at cost (0% markup). Fine for parts sold at cost; check it\'s meant.' });
-        else if (margin != null && margin < min - 1e-9) flags.push({ level: 'warn', model: mi, line: li, text: l.sku + ' makes ' + margin.toFixed(1) + '%, under the ' + min + '% minimum.' });
+        var row = { model: m.name, modelIndex: mi, index: li, sku: l.sku, desc: l.description, qty: l.qty, unitCostCents: l.unitCostCents, costCents: l.costCents, netCostCents: net, markupPct: l.markupPct, unitPriceCents: l.unitCents, priceCents: price, marginPct: margin, marginCents: price - net, noCharge: l.noCharge, atCost: l.atCost };
+        var pb = bk && !l.noCharge ? PB.markupFor(l.sku, bk) : null, offBook = pb && Math.abs((+l.markupPct || 0) - pb.markupPct) > 1e-9;
+        if (pb) { row.category = pb.category; row.bookPct = pb.markupPct; row.bookLabel = pb.label; row.offBook = offBook; }
+        if (!(l.unitCostCents > 0) && !l.noCharge) flags.push({ level: 'error', group: 'math', model: mi, line: li, text: l.sku + ' has no cost. Enter the supplier\'s price.' });
+        else if (l.atCost && !(pb && pb.markupPct === 0)) flags.push({ level: 'warn', group: 'margin', model: mi, line: li, text: l.sku + ' is at cost (0% markup). Fine for parts sold at cost; check it\'s meant.' });
+        else if (margin != null && margin < min - 1e-9 && !(pb && pb.markupPct === +l.markupPct)) flags.push({ level: 'warn', group: 'margin', model: mi, line: li, text: l.sku + ' makes ' + margin.toFixed(1) + '%, under the ' + min + '% minimum.' });
+        if (offBook) flags.push({ level: 'tip', group: 'book', kind: 'book', model: mi, line: li, sku: l.sku, text: l.sku + ' is at ' + l.markupPct + '% markup; the price book says ' + pb.markupPct + '% (' + pb.label.toLowerCase() + ').', fix: { markupPct: pb.markupPct } });
         lines.push(row);
       });
       var sum = m.priced.lines.reduce(function (s, l) { return s + (l.noCharge ? 0 : l.totalCents); }, 0);
-      if (sum !== m.priced.summary.cabinetsCents) flags.push({ level: 'error', text: m.name + ': the lines add up to ' + money(sum) + ' but the cabinets total is ' + money(m.priced.summary.cabinetsCents) + '.' });
+      if (sum !== m.priced.summary.cabinetsCents) flags.push({ level: 'error', group: 'math', text: m.name + ': the lines add up to ' + money(sum) + ' but the cabinets total is ' + money(m.priced.summary.cabinetsCents) + '.' });
     });
-    if (!t.lineCount) flags.push({ level: 'error', text: 'There are no cabinets on the estimate yet.' });
+    if (!t.lineCount) flags.push({ level: 'error', group: 'math', text: 'There are no cabinets on the estimate yet.' });
     (rec && rec.rows || []).forEach(function (r) {
-      if (r.placed > r.quoted) flags.push({ level: 'warn', kind: 'elev', sku: r.sku, text: r.sku + ': ' + r.placed + ' on the elevations, ' + r.quoted + ' on the estimate.', fix: { add: r.placed - r.quoted } });
-      else if (r.quoted > r.placed && r.placed >= 0 && rec.drawn) flags.push({ level: 'tip', kind: 'elev', sku: r.sku, text: r.sku + ': ' + r.quoted + ' on the estimate, ' + r.placed + ' on the elevations. Draw it, or check it belongs.' });
+      if (r.placed > r.quoted) flags.push({ level: 'warn', group: 'elev', kind: 'elev', sku: r.sku, text: r.sku + ': ' + r.placed + ' on the elevations, ' + r.quoted + ' on the estimate.', fix: { add: r.placed - r.quoted } });
+      else if (r.quoted > r.placed && r.placed >= 0 && rec.drawn) flags.push({ level: 'tip', group: 'elev', kind: 'elev', sku: r.sku, text: r.sku + ': ' + r.quoted + ' on the estimate, ' + r.placed + ' on the elevations. Draw it, or check it belongs.' });
     });
-    if (t.bid) flags.push({ level: 'tip', text: 'This job is priced by bid: the contract shows ' + money(t.totalCents) + '; the itemized estimate is ' + money(t.itemizedCents) + '.' });
+    if (t.bid) flags.push({ level: 'tip', group: 'math', text: 'This job is priced by bid: the contract shows ' + money(t.totalCents) + '; the itemized estimate is ' + money(t.itemizedCents) + '.' });
     var price = t.totalCents, margin = price > 0 ? (price - t.taxCents - t.costCents) / (price - t.taxCents) * 100 : null;
-    return { totals: t, lines: lines, flags: flags, errors: flags.filter(function (f) { return f.level === 'error'; }).length, marginPct: margin, ok: !flags.some(function (f) { return f.level === 'error'; }) };
+    if (bk && margin != null && t.lineCount && margin < bk.targetMarginPct - 1e-9) flags.push({ level: 'warn', group: 'margin', kind: 'target', text: 'The job makes ' + margin.toFixed(1) + '%, under the ' + bk.targetMarginPct + '% target margin.' });
+    var offBookLines = lines.filter(function (l) { return l.offBook; }).length;
+    return { book: bk, minMarginPct: min, targetMarginPct: bk ? bk.targetMarginPct : null, offBook: offBookLines, totals: t, lines: lines, flags: flags, errors: flags.filter(function (f) { return f.level === 'error'; }).length, marginPct: margin, ok: !flags.some(function (f) { return f.level === 'error'; }) };
   }
 
   /* What the approval covers: the lines, the job's pricing settings, extras, the bid. Any change after approval shows. */
@@ -110,12 +116,12 @@
     return { key: 'approved', label: 'Approved by ' + a.by, approval: a };
   }
   /* Approve (anyone signed in can approve an estimate they've reviewed; errors block it). */
-  function approve(job, user, at, rec) {
+  function approve(job, user, at, rec, opts) {
     if (!user || blank(user.name)) return { ok: false, error: 'Sign in first.' };
-    var r = review(job, rec);
+    var r = review(job, rec, opts);
     if (!r.ok) return { ok: false, error: 'Fix the ' + r.errors + ' problem' + (r.errors > 1 ? 's' : '') + ' in Review first.' };
-    var a = { by: user.name, at: at || null, totalCents: r.totals.totalCents, taxCents: r.totals.taxCents, marginPct: r.marginPct == null ? null : Math.round(r.marginPct * 10) / 10, fingerprint: fingerprint(job), warnings: r.flags.filter(function (f) { return f.level === 'warn'; }).length };
-    return { ok: true, approval: a, log: 'Estimate approved by ' + user.name + ' at ' + money(a.totalCents) + (a.marginPct != null ? ' (' + a.marginPct + '% margin)' : '') + (a.warnings ? ', with ' + a.warnings + ' warning' + (a.warnings > 1 ? 's' : '') + ' reviewed' : '') + '.' };
+    var a = { version: (job.estimateVersion || 0) + 1, by: user.name, at: at || null, totalCents: r.totals.totalCents, taxCents: r.totals.taxCents, marginPct: r.marginPct == null ? null : Math.round(r.marginPct * 10) / 10, fingerprint: fingerprint(job), warnings: r.flags.filter(function (f) { return f.level === 'warn'; }).length };
+    return { ok: true, approval: a, log: 'Estimate v' + a.version + ' approved and locked by ' + user.name + ' at ' + money(a.totalCents) + (a.marginPct != null ? ' (' + a.marginPct + '% margin)' : '') + (a.warnings ? ', with ' + a.warnings + ' warning' + (a.warnings > 1 ? 's' : '') + ' reviewed' : '') + '.' };
   }
 
   /* Design-first projects (started from a design or a sketch) get the customer's design approval before a price. */
@@ -131,7 +137,10 @@
              log: 'Customer approved design version ' + input.version + ' (' + APPROVAL_HOW[input.how].toLowerCase() + (blank(input.note) ? '' : ': ' + String(input.note).trim()) + '). Recorded by ' + user.name + '. Ready to price.' };
   }
 
-  return { VERSION: VERSION, STEPS: STEPS, SETTINGS: SETTINGS, EXTRA_KINDS: EXTRA_KINDS, APPROVAL_HOW: APPROVAL_HOW, money: money,
+  /* The checks on Review, in the order the page shows them (like TJ's "What to check before quoting"). */
+  var CHECK_GROUPS = [['elev', 'Elevations vs. estimate'], ['book', 'Price book'], ['margin', 'Margins'], ['math', 'Math and totals']];
+
+  return { VERSION: VERSION, CHECK_GROUPS: CHECK_GROUPS, STEPS: STEPS, SETTINGS: SETTINGS, EXTRA_KINDS: EXTRA_KINDS, APPROVAL_HOW: APPROVAL_HOW, money: money,
            priceModel: priceModel, extras: extras, totals: totals, review: review, fingerprint: fingerprint, status: status, approve: approve,
            needsDesignApproval: needsDesignApproval, approveDesign: approveDesign };
 }));

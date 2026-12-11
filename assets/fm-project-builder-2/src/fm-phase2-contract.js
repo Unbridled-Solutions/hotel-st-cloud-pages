@@ -98,23 +98,29 @@
 
     /* The deposit is due on signing (owner decision, Oct 2026), so its stored date never blocks: a quote made last week
        still has last week's date there, and signing moves it to the signing day. Only the later invoices' dates count. */
-    var due = (job.dueDates || []).slice();
-    if (due.length !== plan.length || due.some(function (d, i) { return !isISO(d) && !(i === 0 && today); }))
+    /* 2.18.0: each invoice is due on signing, on delivery (the install date) or on a date typed in (job.dueRules). Without rules, as before: the first on signing. */
+    var rules = job.dueRules || [];
+    var due = (job.dueDates || []).slice().map(function (d, i) { var rl = rules[i] || (i === 0 ? 'signing' : 'date'); return rl === 'signing' && today ? today : rl === 'delivery' && isISO(job.installDate) ? job.installDate : d; });
+    if (due.length !== plan.length || due.some(function (d) { return !isISO(d); }))
       block('dueDates', 'schedule', 'Every invoice needs a due date.');
     else {
-      if (today) due[0] = today;
       var past = 0;
-      for (var p = 1; p < due.length; p++) if (today && due[p] < today) { block('duePast', 'schedule', 'Invoice ' + (p + 1) + ' is due ' + nice(due[p]) + ', which is already past. Pick a new date in the payment schedule.'); past++; break; }
+      for (var p = 1; p < due.length; p++) if (today && due[p] < today && (rules[p] || 'date') === 'date') { block('duePast', 'schedule', 'Invoice ' + (p + 1) + ' is due ' + nice(due[p]) + ', which is already past. Pick a new date in the payment schedule.'); past++; break; }
       if (!past) for (var i = 1; i < due.length; i++) if (due[i] < due[i - 1]) { block('dueOrder', 'schedule', 'Invoice ' + (i + 1) + ' is due before invoice ' + i + '. Fix the dates in the payment schedule.'); break; }
-      if (isISO(job.installDate) && due[due.length - 1] > job.installDate)
+      if (isISO(job.installDate) && due[due.length - 1] > job.installDate && (rules[due.length - 1] || 'date') === 'date')
         warn('finalAfterInstall', 'schedule', 'The last invoice is due after install.');
     }
     return { ready: B.length === 0, blockers: B, warnings: W };
   }
 
-  /* Deposit due on signing (today); the last payment at install; the ones between spread evenly. */
-  function defaultDueDates(today, installDate, plan) {
+  /* Deposit due on signing (today); the last payment at install; the ones between spread evenly.
+     rules (2.18.0, optional): ['signing' | 'delivery' | 'date', …] fixes a row: signing = today, delivery = the install date. */
+  function defaultDueDates(today, installDate, plan, rules) {
     var n = (plan || []).length; if (!n) return [];
+    if (rules && rules.length === n) {
+      var spread = defaultDueDates(today, installDate, plan);
+      return rules.map(function (rl, i) { return rl === 'signing' ? today : rl === 'delivery' ? (isISO(installDate) ? installDate : null) : spread[i]; });
+    }
     if (!isISO(installDate) || n === 1) { var out = []; for (var k = 0; k < n; k++) out.push(today); if (n > 1 && isISO(installDate)) out[n - 1] = installDate; return out; }
     var a = day(today), b = Math.max(day(installDate), a), r = [];
     for (var i = 0; i < n; i++) r.push(iso(Math.round(a + (b - a) * i / (n - 1))));

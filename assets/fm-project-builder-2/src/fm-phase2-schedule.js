@@ -17,7 +17,7 @@
   if (isNode) module.exports = api; else root.FMSchedule = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (FM) {
   'use strict';
-  var VERSION = '0.1.0';
+  var VERSION = '0.2.0';
   function isISO(s) { return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s); }
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function nice(s) { var p = String(s).split('-'); return p.length === 3 ? MON[+p[1] - 1] + ' ' + (+p[2]) : String(s); }
@@ -25,9 +25,52 @@
   /* the invoices the schedule covers: everything but change-order invoices and voided ones */
   function contractInvoices(job) { return (job.invoices || []).filter(function (i) { return !i.changeOrderId && i.role !== 'change_order' && i.status !== 'void'; }); }
 
+  /*
+   * When an invoice falls due (2.18.0): 'signing' (the day the contract is signed), 'delivery' (follows the job's delivery date,
+   * so it moves whenever the delivery date does) or 'date' (a date typed in, which stays put). Jobs from before 2.18.0 carry no
+   * rule: the first invoice was due on signing, one that sits on the delivery date follows it, anything else is a fixed date.
+   */
+  var RULES = { signing: 'On signing', delivery: 'On delivery', date: 'On a date' };
+  function ruleOf(job, inv, index) {
+    if (inv && RULES[inv.dueRule]) return inv.dueRule;
+    if (index === 0) return 'signing';
+    return inv && isISO(inv.dueDate) && inv.dueDate === job.deliveryDate ? 'delivery' : 'date';
+  }
+
   /* A draft to edit, from the job as it is */
   function draftFrom(job) {
-    return contractInvoices(job).map(function (i) { return { id: i.id, label: i.label, dueDate: i.dueDate, amountCents: i.amountCents, paidCents: FM.invoicePaidCents(i) }; });
+    return contractInvoices(job).map(function (i, n) { return { id: i.id, label: i.label, dueDate: i.dueDate, dueRule: ruleOf(job, i, n), amountCents: i.amountCents, paidCents: FM.invoicePaidCents(i) }; });
+  }
+
+  /* "On delivery" is the delivery date. A row whose date was typed over (it no longer matches what it was) becomes "on a date". */
+  function normalize(job, draft) {
+    var byId = {}; contractInvoices(job).forEach(function (i) { byId[i.id] = i; });
+    return (draft || []).map(function (r) {
+      if (r.dueRule !== 'delivery' || !isISO(job.deliveryDate)) return r;
+      var b = r.id && byId[r.id];
+      if (r.dueDate !== job.deliveryDate && (!b || r.dueDate !== b.dueDate)) return Object.assign({}, r, { dueRule: 'date' });
+      return Object.assign({}, r, { dueDate: job.deliveryDate });
+    });
+  }
+
+  /* Move the delivery date and every unpaid invoice that follows it. Dates only, so anyone can do it. who: { name }; request: { reason, askedName, askedBy }. */
+  function moveDelivery(job, newDate, who, request, opts) {
+    opts = opts || {}; request = request || {};
+    if (!isISO(newDate)) return { ok: false, errors: ['Enter the new delivery date.'] };
+    if (newDate === job.deliveryDate) return { ok: false, errors: ['That is already the delivery date.'] };
+    if (!String(request.reason || '').trim()) return { ok: false, errors: ['Say why the date is moving.'] };
+    var next = JSON.parse(JSON.stringify(job)), was = job.deliveryDate, moved = [];
+    next.deliveryDate = newDate;
+    contractInvoices(next).forEach(function (i, n) {
+      if (ruleOf(job, i, n) !== 'delivery' || FM.invoicePaidCents(i) > 0) return;
+      i.dueRule = 'delivery'; if (i.dueDate !== newDate) { moved.push(i.label + ' (' + nice(i.dueDate) + ' → ' + nice(newDate) + ')'); i.dueDate = newDate; }
+    });
+    var by = who && who.name || 'Someone', asked = String(request.askedName || '').trim() || by;
+    var changes = ['Delivery ' + (was ? nice(was) + ' → ' : '') + nice(newDate)].concat(moved);
+    var rev = { on: opts.today || null, by: by, askedBy: request.askedBy || 'customer', askedName: asked, reason: String(request.reason).trim(), changes: changes, moved: false, kind: 'delivery' };
+    next.scheduleRevisions = (next.scheduleRevisions || []).concat([rev]);
+    return { ok: true, job: next, revision: rev, followed: moved,
+      log: 'Delivery date changed by ' + by + ' (asked by ' + asked + '): ' + changes.join('; ') + '. Why: ' + rev.reason + '.' };
   }
 
   /*
@@ -38,6 +81,7 @@
     opts = opts || {};
     var before = contractInvoices(job), byId = {}, errors = [], changes = [], moved = false;
     before.forEach(function (i) { byId[i.id] = i; });
+    draft = normalize(job, draft);
     var seen = {};
     (draft || []).forEach(function (r, n) {
       var name = r.label && String(r.label).trim() ? String(r.label).trim() : 'Invoice ' + (n + 1);
@@ -48,10 +92,12 @@
         var b = byId[r.id]; if (!b) { errors.push(name + ' isn\'t on this job.'); return; }
         seen[r.id] = true;
         var paid = FM.invoicePaidCents(b);
-        if (paid > 0 && (r.dueDate !== b.dueDate || r.amountCents !== b.amountCents)) errors.push(b.label + ' has a payment recorded, so it can\'t change.');
+        if (paid > 0 && (r.dueDate !== b.dueDate || r.amountCents !== b.amountCents || (r.dueRule && r.dueRule !== ruleOf(job, b, before.indexOf(b))))) errors.push(b.label + ' has a payment recorded, so it can\'t change.');
         if (r.amountCents !== b.amountCents) { moved = true; changes.push(b.label + ' ' + FM.fmt(b.amountCents) + ' → ' + FM.fmt(r.amountCents)); }
+        var bi = before.indexOf(b), was = ruleOf(job, b, bi);
+        if (r.dueRule && r.dueRule !== was && RULES[r.dueRule]) changes.push(b.label + ' now due ' + RULES[r.dueRule].toLowerCase() + (r.dueRule === 'signing' ? '' : ' (' + nice(r.dueDate) + ')'));
         if (r.dueDate !== b.dueDate) {
-          changes.push(b.label + ' due ' + nice(b.dueDate) + ' → ' + nice(r.dueDate));
+          if (!(r.dueRule && r.dueRule !== was)) changes.push(b.label + ' due ' + nice(b.dueDate) + ' → ' + nice(r.dueDate)); else changes.push(b.label + ' due ' + nice(b.dueDate) + ' → ' + nice(r.dueDate));
           if (opts.today && isISO(r.dueDate) && r.dueDate < opts.today) errors.push(b.label + ': the new due date is already past.');
         }
       } else {
@@ -80,6 +126,7 @@
     opts = opts || {}; request = request || {};
     var r = check(job, draft, opts);
     if (!r.ok) return { ok: false, errors: r.errors };
+    draft = normalize(job, draft);
     if (!String(request.reason || '').trim()) return { ok: false, errors: ['Say why the schedule is changing.'] };
     if (!String(request.askedName || '').trim()) return { ok: false, errors: ['Say who asked for the change.'] };
     if (r.moved && (!who || who.access !== 'full')) return { ok: false, errors: ['Moving money between invoices needs someone with Full access.'], needsApproval: true };
@@ -89,10 +136,10 @@
       if (d.id) {
         var x = next.invoices.filter(function (i) { return i.id === d.id; })[0];
         if (x.amountCents !== d.amountCents) x.label = relabel(x.label, d.amountCents, r.totalCents);   // "Invoice 3 · 20%" holding 10% becomes "Invoice 3 · 10%"
-        x.dueDate = d.dueDate; x.amountCents = d.amountCents; keep[x.id] = true; return x;
+        x.dueDate = d.dueDate; x.amountCents = d.amountCents; if (RULES[d.dueRule]) x.dueRule = d.dueRule; keep[x.id] = true; return x;
       }
       max++; var id = job.jobCode + '-inv' + max; keep[id] = true;
-      return { id: id, label: String(d.label).trim(), role: 'progress', changeOrderId: null, dueDate: d.dueDate, amountCents: d.amountCents, status: 'open', payments: [] };
+      return { id: id, label: String(d.label).trim(), role: 'progress', changeOrderId: null, dueDate: d.dueDate, dueRule: RULES[d.dueRule] ? d.dueRule : 'date', amountCents: d.amountCents, status: 'open', payments: [] };
     });
     var cos = next.invoices.filter(function (i) { return i.changeOrderId || i.role === 'change_order' || i.status === 'void'; });
     next.invoices = rows.concat(cos);
@@ -111,10 +158,10 @@
   /* Split one unpaid row into two equal parts (the second gets the odd cent) */
   function split(draft, index, label) {
     var d = JSON.parse(JSON.stringify(draft)), r = d[index], a = Math.floor(r.amountCents / 2);
-    d.splice(index + 1, 0, { id: null, label: label || (String(r.label).split('·')[0].trim() + ' (part 2)'), dueDate: r.dueDate, amountCents: r.amountCents - a });
+    d.splice(index + 1, 0, { id: null, label: label || (String(r.label).split('·')[0].trim() + ' (part 2)'), dueDate: r.dueDate, dueRule: r.dueRule === 'signing' ? 'date' : r.dueRule, amountCents: r.amountCents - a });
     r.amountCents = a;
     return d;
   }
 
-  return { VERSION: VERSION, contractInvoices: contractInvoices, draftFrom: draftFrom, check: check, apply: apply, split: split };
+  return { VERSION: VERSION, RULES: RULES, ruleOf: ruleOf, contractInvoices: contractInvoices, draftFrom: draftFrom, moveDelivery: moveDelivery, check: check, apply: apply, split: split };
 }));

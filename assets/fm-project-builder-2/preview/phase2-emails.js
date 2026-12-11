@@ -30,7 +30,7 @@
     o.link = l.url; o.expires = l.expires;
     var v = E.varsFor(j, o), m = E.compose(kind, v, saved(c));
     var to = String((j.contacts && j.contacts.buyerEmail) || '').trim();
-    return { to: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) ? to : '', subject: m.subject, body: m.body, attach: ATTACH[kind] || '' };
+    return { to: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) ? to : '', subject: m.subject, body: m.body, html: m.html, attach: ATTACH[kind] || '' };
   }
   function suggestions(c, j) { return E.suggest(j, { sign: S, today: c.TODAY, ready: IV && IV.issued && IV.issued(j) ? IV.readyList(j, c.TODAY) : null }); }
 
@@ -52,7 +52,7 @@
           (/\{\w+\}/.test(subj + body) ? '<p class="p2-small" style="color:var(--fmp1-alert-ink)">Something in {curly braces} wasn\'t filled in. Check it before sending.</p>' : '') +
           '<span class="p2-row p2-wrap"><a class="fmp1-btn fmp1-btn--primary" href="' + esc(E.mailto(m.to, mm)) + '" target="_blank" rel="noopener">Open in your mail app</a><button class="fmp1-btn" data-emcopy>' + (u.copied ? 'Copied ✓' : 'Copy the message') + '</button>' +
           (u.subject != null || u.body != null ? '<button class="fmp1-btn fmp1-btn--quiet" data-emundo>Back to the template</button>' : '') + '<button class="fmp1-btn fmp1-btn--quiet" data-emclose>Close</button></span>' +
-          '<p class="p2-small fmp1-faint">Edits here are for this one email. To change the wording for every job, use <a href="#/emails">Email templates</a>.</p></div>';
+          '<p class="p2-small fmp1-faint">Sent from your mail app, it signs off with your name and the shop line; email the server sends also carries the logo. Edits here are for this one email. To change the wording for every job, use <a href="#/emails">Email templates</a>.</p></div>';
       }
     }
     return '<div class="fmp1-card p2-pad em-card"><div class="p2-between"><span class="fmp1-eyebrow">Email the customer</span><a class="p2-small" href="#/emails">Email templates</a></div>' +
@@ -69,7 +69,7 @@
     var shown = {}; shown[kind] = { subject: subj, body: body };
     var m = E.compose(kind, E.varsFor(j, { sender: c.me().name + ', Fremont Makers', link: BASE + '/sign/sample', expires: c.TODAY, invoices: (j.invoices || []).filter(function (i) { return i.status !== 'void'; }).slice(0, 1),
       payment: { amountCents: 250000, date: c.TODAY }, coNumber: ((j.changeOrders || [])[0] || {}).number, warrantyEnd: CL ? CL.warrantyEnd(j) : null, reviewLink: (c.store.settings ? c.store.settings() : {}).reviewLink }), shown);
-    return '<div class="fmp1-card p2-pad"><span class="fmp1-eyebrow">Preview, with ' + c.esc(j.customer) + '\'s job</span><p class="p2-small"><b>Subject:</b> ' + c.esc(m.subject) + '</p><pre class="em-prev">' + c.esc(m.body) + '</pre></div>';
+    return '<div class="fmp1-card p2-pad"><span class="fmp1-eyebrow">Preview, with ' + c.esc(j.customer) + '\'s job</span><p class="p2-small"><b>Subject:</b> ' + c.esc(m.subject) + '</p><div class="em-html">' + m.html + '</div><p class="p2-small fmp1-faint">This is the email the server sends, logo and all. Your mail app and plain-text email get the same words with the shop line, without the logo.</p></div>';
   }
   function page(c) {
     var esc = c.esc, can = c.me().access === 'full', u = c.ui.emt || (c.ui.emt = { kind: E.TEMPLATES[0].kind }), t = E.TEMPLATES.filter(function (x) { return x.kind === u.kind; })[0], cur = E.template(u.kind, saved(c));

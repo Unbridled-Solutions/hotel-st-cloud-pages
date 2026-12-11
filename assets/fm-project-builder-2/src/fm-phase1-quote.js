@@ -182,10 +182,12 @@
      "FREMONT MAKERS / making freedom" logo only (owner, Oct 28: no separate F/M mark), in Juniper Shadow
      (assets/brand/, owner-supplied, recolored).
      meta.logoBase: where assets/brand/ is served from (default "assets/brand/", relative to the page). */
-  var LOGO_BASE = (typeof window !== 'undefined' && window.FM_CONFIG && window.FM_CONFIG.logoBase) || 'assets/brand/';
+  var LOGO_BASE = 'assets/brand/';
   function logoHTML(meta) {
     meta = meta || {};
-    var base = meta.logoBase || LOGO_BASE;
+    var cfg = typeof globalThis !== 'undefined' && globalThis.FM_CONFIG || {};
+    var base = meta.logoBase || cfg.logoBase || LOGO_BASE;   // the live boot sets FM_CONFIG.logoBase, so pages under /sign/… find the logo (2.17.1)
+    if (!/\/$/.test(base)) base += '/';
     return '<div class="doc-logo" role="img" aria-label="Fremont Makers, making freedom">' +
       '<img class="doc-lockup" src="' + esc(base) + 'fm-tagline-juniper.png" alt=""></div>';
   }

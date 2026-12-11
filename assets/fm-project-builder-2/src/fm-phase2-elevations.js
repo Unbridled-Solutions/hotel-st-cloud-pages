@@ -713,6 +713,12 @@
       o.push('<g stroke="' + LINE + '" stroke-width="0.2"><line x1="' + X(x0) + '" y1="' + y + '" x2="' + X(x1) + '" y2="' + y + '"/>' +
         '<line x1="' + X(x0) + '" y1="' + r2(y - t) + '" x2="' + X(x0) + '" y2="' + r2(y + t) + '"/><line x1="' + X(x1) + '" y1="' + r2(y - t) + '" x2="' + X(x1) + '" y2="' + r2(y + t) + '"/></g>');
       if (x1 - x0 >= fs * 1.6) o.push('<text x="' + X((x0 + x1) / 2) + '" y="' + r2(y - fs * 0.35) + '" font-size="' + r2(small ? fs * 0.72 : fs * 0.9) + '" text-anchor="middle" fill="' + INK + '"' + (small ? '' : ' font-weight="600"') + '>' + esc(txt) + '</text>');
+      else if (x1 > x0) {
+        // 2.18.0: a narrow piece (a 3″ filler) still shows its size: the number sits above the line on a short leader, so it never goes missing
+        var mx = X((x0 + x1) / 2);
+        o.push('<line x1="' + mx + '" y1="' + y + '" x2="' + mx + '" y2="' + r2(y - fs * 0.7) + '" stroke="' + LINE + '" stroke-width="0.2"/>' +
+          '<text x="' + mx + '" y="' + r2(y - fs * 0.85) + '" font-size="' + r2(fs * 0.72) + '" text-anchor="middle" fill="' + INK + '" font-weight="600" paint-order="stroke" stroke="' + PAPER + '" stroke-width="' + r2(fs * 0.25) + '">' + esc(txt) + '</text>');
+      }
     }
     function dimV(y0, y1, x, txt) {
       var t = r2(fs * 0.55), xx = X(x);

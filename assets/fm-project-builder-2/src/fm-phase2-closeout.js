@@ -17,7 +17,7 @@
   else root.FMCloseout = factory(root.FMPhase1);
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (FM) {
   'use strict';
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   function blank(s) { return s == null || String(s).trim() === ''; }
   function money(c) { var n = Math.abs(c); return (c < 0 ? '−' : '') + '$' + Math.floor(n / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + ('0' + (n % 100)).slice(-2); }
 
@@ -131,6 +131,9 @@
     items.push({ key: 'changes', ok: !unsigned.length, text: unsigned.length ? 'Change order ' + unsigned.map(function (co) { return co.number; }).join(', ') + ' not signed or approved' : 'No change order left open' });
     var SH = typeof FMShipping !== 'undefined' ? FMShipping : null, cb = SH ? SH.closeBlocker(job) : null;   // supplier claims (HANDOFF §45)
     if (SH && (job.claims || []).length) items.push({ key: 'claims', ok: !cb, text: cb || 'Every supplier claim is closed' });
+    var unverified = 0; (job.invoices || []).forEach(function (i) { if (i.status !== 'void') (i.payments || []).forEach(function (p) { if (p.by && !p.verified) unverified++; }); });
+    if (unverified) items.push({ key: 'verified', ok: false, text: unverified + ' payment' + (unverified > 1 ? 's' : '') + ' not verified yet (full access, someone other than who recorded it)' });
+    if ((job.invoices || []).some(function (i) { return i.status !== 'void' && i.number; })) items.push({ key: 'finance', ok: !!job.financeSent, text: job.financeSent ? 'Executed agreement and invoices sent to finance' : 'The executed agreement and invoices haven\'t gone to finance' });
     items.push({ key: 'costs', ok: c.count > 0, text: c.count ? c.count + ' supplier invoice' + (c.count > 1 ? 's' : '') + ' logged, ' + money(c.actualCents) + ' actual cost' : 'No supplier invoices logged yet (gross profit uses the quoted cost)' });
     items.push({ key: 'margin', ok: true, info: true, text: mg.actualPct != null ? 'Final margin ' + mg.actualPct + '% (estimate ' + (mg.quotedPct == null ? '—' : mg.quotedPct + '%') + (mg.diffCents ? '; cost ' + (mg.diffCents > 0 ? money(mg.diffCents) + ' over' : money(-mg.diffCents) + ' under') + ' the estimate' : '') + ')' : 'Margin on the estimate: ' + (mg.quotedPct == null ? '—' : mg.quotedPct + '%') });
     var blockers = items.filter(function (i) { return !i.ok && i.key !== 'costs'; });

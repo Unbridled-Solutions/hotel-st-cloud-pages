@@ -54,6 +54,12 @@ test('approval is blocked by errors; design-first projects need design approval 
   eq([ok1.ok, ok1.approval.version], [true, 1]); d.designApproval = ok1.approval; eq(ES.needsDesignApproval(d), false);
 });
 
+test('approving numbers the version (v1, then v2 after an unlock) so the contract can name the locked estimate', function () {
+  var j = job(), a = ES.approve(j, { name: 'Linds' }, '2026-12-11T10:00:00Z');
+  eq(a.approval.version, 1); ok(/v1 approved and locked/.test(a.log), a.log);
+  j.estimateVersion = 1; eq(ES.approve(j, { name: 'Linds' }, '2026-12-11T11:00:00Z').approval.version, 2);
+});
+
 console.log('estimate.test.js\n' + results.join('\n'));
 console.log((results.length - failed) + ' passed, ' + failed + ' failed');
 if (isNode && failed) process.exit(1);

@@ -13,6 +13,9 @@
   var DEMO = demoQuote(); SEED.jobs.push(DEMO);
   var LIVE = !!(window.FM_CONFIG && window.FM_CONFIG.live);
   var store = ST.create({ live: LIVE, seed: SEED, storage: (window.FM_CONFIG && window.FM_CONFIG.storage) || ST.browserStorage('fm_phase2_preview') });
+  // The real date, every load: saved data keeps its import date, which wrongly blocked payments received after it (2.17.2).
+  // Hermes: keep this line right after your own ST.create(...) line (live storage).
+  if (store.setToday) store.setToday(TODAY);
   // Live: the server's storage saves asynchronously; show "Not saved yet" and ask before leaving while a save is pending (HANDOFF §41)
   if (store.onStatus) store.onStatus(function () { if (typeof render === 'function') setTimeout(render, 0); });
   window.addEventListener('beforeunload', function (e) { var s0 = store.status && store.status(); if (s0 && s0.pending) { e.preventDefault(); e.returnValue = ''; } });
@@ -123,20 +126,21 @@
       '<nav class="p2-nav" aria-label="Company books"><h2>Company books</h2>' +
         link('#/books/dashboard', 'Dashboard', r.area === 'books' && r.a === 'dashboard') +
         link('#/books/pipeline', 'Pipeline', r.a === 'pipeline') +
+        link('#/invoices', 'Invoices &amp; payments', r.area === 'invoices', window.P2Invoicing && window.P2Invoicing.counts ? window.P2Invoicing.counts(ctx()) : 0) +
         link('#/books/deposits', 'Deposits due', r.a === 'deposits', overdue) +
         link('#/books/reconcile', 'Reconcile', r.a === 'reconcile', issues) +
         link('#/books/pnl', 'Job P&amp;L', r.a === 'pnl') +
         link('#/books/company', 'Company P&amp;L', r.a === 'company') +
         link('#/books/jobbalances', 'Job balances', r.a === 'jobbalances') +
         link('#/books/balance', 'Balance sheet', r.a === 'balance') + link('#/books/exports', 'Reports &amp; exports', r.a === 'exports') + '</nav>' +
-      '<nav class="p2-nav" aria-label="Company"><h2>Company</h2>' + link('#/users', 'Users', r.area === 'users') + link('#/emails', 'Email templates', r.area === 'emails') +
+      '<nav class="p2-nav" aria-label="Company"><h2>Company</h2>' + link('#/users', 'Users', r.area === 'users') + link('#/emails', 'Email templates', r.area === 'emails') + link('#/pricebook', 'Price book', r.area === 'pricebook', window.P2PriceBook && !window.P2PriceBook.progress(ctx()).complete ? window.P2PriceBook.progress(ctx()).all - window.P2PriceBook.progress(ctx()).done : 0) +
         link('#/updates', 'Update requests', r.area === 'updates', window.FMRequests ? window.FMRequests.counts(store.requests()).open : 0) + '</nav>' +
 
       '<div class="p2-side-foot">' + FMTheme.toggleHTML(FMTheme.get(root)) +
         '<label class="p2-fld"><span>Signed in as</span><select class="fmp1-input" data-actor>' +
         users.map(function (u) { return '<option value="' + esc(u.id) + '"' + (u.id === me().id ? ' selected' : '') + '>' + esc(u.name) + ' · ' + esc(ACCESS[u.access] || u.access) + '</option>'; }).join('') +
-        '</select></label><button class="fmp1-btn fmp1-btn--quiet" data-reset>Reset sample data</button>' +
-        '<span class="fmp1-faint">Preview · sample data · nothing here touches the live tool</span></div></aside>';
+        '</select></label>' + (LIVE ? '' : '<button class="fmp1-btn fmp1-btn--quiet" data-reset>Reset sample data</button>') +
+        '<span class="fmp1-faint">' + (LIVE ? 'Live · jobs saved in the cloud' : 'Preview · sample data · nothing here touches the live tool') + '</span></div></aside>';
   }
 
   function render() {
@@ -153,7 +157,9 @@
     else if (r.area === 'board') body = window.P2Group3 ? window.P2Group3.boardPage(ctx()) : '<p>The order board is loading…</p>';
     else if (r.area === 'designs' && r.a === 'new') { ui.ds = { form: 'new' }; history.replaceState(null, '', '#/designs'); return render(); }
     else if (r.area === 'designs') body = window.P2Designs ? window.P2Designs.page(ctx()) : '<p>Designs are loading…</p>';
+    else if (r.area === 'invoices') body = window.P2Invoicing && window.P2Invoicing.page ? window.P2Invoicing.page(ctx()) : '<p>Invoices are loading…</p>';
     else if (r.area === 'shipping') body = window.P2Ship ? window.P2Ship.page(ctx()) : '<p>Shipping is loading…</p>';
+    else if (r.area === 'pricebook') body = window.P2PriceBook ? window.P2PriceBook.page(ctx()) : '<p>The price book is loading…</p>';
     else if (r.area === 'emails') body = window.P2Emails ? window.P2Emails.page(ctx()) : '<p>Email templates are loading…</p>';
     else if (r.area === 'updates') body = window.P2Requests ? window.P2Requests.page(ctx()) : '<p>Update requests are loading…</p>';
     else if (r.area === 'new') body = window.P2NewProject ? window.P2NewProject.render(ctx()) : '<p>New project is loading…</p>';
@@ -196,8 +202,33 @@
       (rows || '<tr><td colspan="6" class="p2-empty">No projects match.</td></tr>') + '</tbody></table></div>';
   }
 
+  /* styles for the 2.19.0 Overview dashboard, estimate lock and More menu, added here so phase2.html stays untouched */
+  (function () { if (document.getElementById('p2-dash-css')) return; var st = document.createElement('style'); st.id = 'p2-dash-css'; st.textContent = "/* 2.19.0: Overview dashboard, estimate lock, estimate documents, the More menu */\n.fm-p1 .p2-dash { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; align-items: start; margin-bottom: 14px; }\n.fm-p1 .p2-tile-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 18px; }\n.fm-p1 .p2-tile-head b { font-family: var(--fmp1-display, inherit); font-size: 22px; }\n.fm-p1 .p2-tight li { padding: 6px 0; align-items: center; }\n.fm-p1 .p2-tight li > :nth-child(2) { margin-left: auto; }\n.fm-p1 .p2-lbl { text-transform: uppercase; letter-spacing: .06em; font-size: 11px; color: var(--fmp1-ink-2); margin-top: 4px; }\n.fm-p1 .p2-build { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }\n.fm-p1 .p2-build li { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--fmp1-ink-2); }\n.fm-p1 .p2-build li i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--fmp1-surface-2); font-style: normal; font-size: 11px; font-weight: 700; }\n.fm-p1 .p2-build li.is-done { color: var(--fmp1-ink); }\n.fm-p1 .p2-build li.is-done i { background: var(--fmp1-good-soft); color: var(--fmp1-good-ink, #2f5a3a); }\n.fm-p1 .p2-build li.is-now { color: var(--fmp1-ink); font-weight: 700; }\n.fm-p1 .p2-build li.is-now i { box-shadow: inset 0 0 0 1.5px var(--fmp1-primary); background: var(--fmp1-surface); }\n.fm-p1 .p2-more { position: relative; margin-left: auto; }\n.fm-p1 .p2-more > summary { cursor: pointer; list-style: none; padding: 7px 12px; border-radius: 8px; color: var(--fmp1-ink-2); font-size: 13.5px; user-select: none; }\n.fm-p1 .p2-more > summary::-webkit-details-marker { display: none; }\n.fm-p1 .p2-more > summary::after { content: ' \u25be'; }\n.fm-p1 .p2-more[open] > summary { background: var(--fmp1-surface-2); }\n.fm-p1 .p2-more-menu { position: absolute; right: 0; z-index: 5; margin-top: 4px; min-width: 200px; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 6px; background: var(--fmp1-surface); border: 1px solid var(--fmp1-line); border-radius: 10px; box-shadow: 0 6px 18px rgba(0,0,0,.12); }\n.fm-p1 .p2-more-menu .fmp1-btn { justify-content: flex-start; text-align: left; }\n.fm-p1 .es-lock { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--fmp1-good); border-left-width: 6px; border-radius: 10px; background: var(--fmp1-good-soft); }\n.fm-p1 .es-lock > div { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }\n.fm-p1 .es-lock b { font-size: 16px; }\n.fm-p1 .es-lock-i { font-size: 22px; }\n.fm-p1 .es-unlock { flex-wrap: wrap; gap: 8px; align-items: center; }\n.fm-p1 .es-docs { gap: 8px; margin: 8px 0; }\n"; document.head.appendChild(st); }());
+
+  /* 2.19.0 (owner, Dec 11): one colour per project step, shared by the step bar and the tab ribbon */
+  (function () { if (document.getElementById('p2-stage-css')) return; var st = document.createElement('style'); st.id = 'p2-stage-css'; st.textContent = [
+    ".fm-p1 [data-step='start'] { --st: #7b8794; } .fm-p1 [data-step='design'] { --st: #b0702a; } .fm-p1 [data-step='estimate'] { --st: #3b7a5e; } .fm-p1 [data-step='order'] { --st: #2f6f9a; } .fm-p1 [data-step='close'] { --st: #7c5a86; }",
+    ".fm-p1 .js-steps li[data-step] { background: color-mix(in srgb, var(--st) 11%, var(--fmp1-surface-2)); }",
+    ".fm-p1 .js-steps li[data-step] span { background: var(--fmp1-surface); box-shadow: inset 0 0 0 2px var(--st); }",
+    ".fm-p1 .js-steps li.is-done[data-step] span { background: var(--st); color: #fff; box-shadow: none; }",
+    ".fm-p1 .js-steps li.is-now[data-step] { box-shadow: inset 0 0 0 1.5px var(--st); }",
+    ".fm-p1 .js-steps li.is-now[data-step] span { background: var(--st); color: #fff; box-shadow: none; }",
+    ".fm-p1 .js-steps li.is-here { box-shadow: 0 4px 0 var(--st); } .fm-p1 .js-steps li.is-here.is-now { box-shadow: inset 0 0 0 1.5px var(--st), 0 4px 0 var(--st); }",
+    ".fm-p1 .p2-tabs a.grp { margin-left: 14px; } .fm-p1 .p2-tabs a.grp:first-of-type, .fm-p1 .p2-tabs a:first-child { margin-left: 0; }",
+    ".fm-p1 .p2-tabs a[data-step] { border-bottom-color: color-mix(in srgb, var(--st) 45%, transparent); border-radius: 6px 6px 0 0; }",
+    ".fm-p1 .p2-tabs a[data-step]::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--st); margin-right: 6px; vertical-align: 1px; }",
+    ".fm-p1 .p2-tabs a.is-stage { background: color-mix(in srgb, var(--st) 12%, transparent); }",
+    ".fm-p1 .p2-scs { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; }",
+    ".fm-p1 .p2-sc { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 9px 12px; border: 1px solid var(--fmp1-line); border-left: 4px solid var(--st, var(--fmp1-line)); border-radius: 8px; background: var(--fmp1-surface); color: var(--fmp1-ink); font: inherit; cursor: pointer; }",
+    ".fm-p1 .p2-sc:hover { background: color-mix(in srgb, var(--st, var(--fmp1-ink)) 10%, var(--fmp1-surface)); } .fm-p1 .p2-sc .p2-doctext { display: flex; flex-direction: column; min-width: 0; }",
+    ".fm-p1 .p2-tabs a[data-step][aria-current='page'] { border-bottom: 3px solid var(--st); padding-bottom: 8px; background: color-mix(in srgb, var(--st) 16%, transparent); }"
+  ].join('\n'); document.head.appendChild(st); })();
+
   /* ---------- job page ---------- */
-  var TABS = { overview: 'Overview', cabinets: 'Cabinets', elevations: 'Elevations', estimate: 'Estimate', changes: 'Change orders', contract: 'Contract', invoices: 'Invoices', shipping: 'Shipping', documents: 'Documents', activity: 'Activity' };
+  var TABS = { overview: 'Overview', cabinets: 'Cabinets', elevations: 'Elevations', estimate: 'Estimate', contract: 'Contract', changes: 'Change orders', invoices: 'Invoices', shipping: 'Shipping', documents: 'Documents', activity: 'Activity' };
+  /* 2.19.0 (owner, Dec 11): each tab belongs to one of the five project steps, so the step bar and the tab ribbon share a colour. Overview, Documents and Activity belong to no step. */
+  var TABSTEP = { cabinets: 'design', elevations: 'design', estimate: 'estimate', contract: 'estimate', changes: 'order', invoices: 'order', shipping: 'order' };
+  var STEPNAME = { design: 'Design', estimate: 'Estimate & contract', order: 'Order & deliver' };
   function viewJob(j, tab) {
     if (!j) return '<h1 class="fmp1-h p2-h1">Project not found</h1><a class="fmp1-btn" href="#/projects">Back to all projects</a>';
     if (j.designTemplate && window.P2Designs) return window.P2Designs.jobView(ctx(), j, tab);
@@ -205,10 +236,15 @@
     var stages = '<div class="fmp1-stages" role="list" aria-label="Stage">' + FM.STAGES.map(function (x, i) {
       return '<div role="listitem" class="fmp1-stage' + (j.stage === 'lost' ? '' : i < idx || (i === idx && j.stage === 'complete') ? ' is-done' : i === idx ? ' is-now' : '') + '"><i></i><span>' + esc(x.label) + '</span></div>';
     }).join('') + '</div>';
-    var acts = (j.stage === 'quote' ? '<a class="fmp1-btn fmp1-btn--primary" href="#/job/' + encodeURIComponent(j.jobCode) + '/contract">Send the contract</a>' : '') + FM.availableActions(j).filter(function (a) { return a.id !== 'sign'; }).map(function (a) {
-      return '<button class="fmp1-btn' + (a.tone === 'primary' ? ' fmp1-btn--primary' : ' fmp1-btn--quiet') + '" data-act="' + a.id + '"' + (a.blockedReason ? ' aria-describedby="blk-' + a.id + '"' : '') + '>' + esc(a.label) + '</button>' +
-        (a.blockedReason ? '<span class="p2-small fmp1-faint" id="blk-' + a.id + '">' + esc(a.blockedReason) + '</span>' : '');
-    }).join('');
+    /* 2.19.0 (owner, Dec 11): only the buttons that are needed, each action in one place. "Next up" carries the one step to take (including a stage
+       action such as Record factory order); a stage action that's ready but isn't the next step shows here; the rest wait under More. */
+    var nxa = nextOf(j), nxAct = nxa && nxa.next && nxa.next.action ? (nxa.next.action === 'factory' ? 'order' : nxa.next.action) : null;
+    var avail = FM.availableActions(j).filter(function (a) { return a.id !== 'sign'; });
+    var acts = avail.filter(function (a) { return a.tone === 'primary' && !a.blockedReason && a.id !== nxAct; }).map(function (a) {
+      return '<button class="fmp1-btn fmp1-btn--primary" data-act="' + a.id + '">' + esc(a.label) + '</button>'; }).join('');
+    var more = avail.filter(function (a) { return a.tone !== 'primary'; }).map(function (a) { return '<button class="fmp1-btn fmp1-btn--quiet" data-act="' + a.id + '">' + esc(a.label) + '</button>'; }).join('') +
+      '<button class="fmp1-btn fmp1-btn--quiet" data-cutpljob title="Save the homes, cabinets and drawings of this project as a template on its customer">Save as template</button><button class="fmp1-btn fmp1-btn--quiet" data-dup title="Start a new project from this one: customer, cabinets, pricing and drawings">Duplicate project</button>' +
+      (me().access === 'full' && !j.testVoid ? '<button class="fmp1-btn fmp1-btn--quiet" data-tv title="For test projects and mistakes: left out of every total and list. Can be restored.">Mark Test / Void</button>' : '');
     var form = '';
     if (ui.act && ui.act.job === j.jobCode) {
       var def = FM.availableActions(j).filter(function (a) { return a.id === ui.act.id; })[0];
@@ -225,25 +261,32 @@
       '<div class="fmp1-money"><div><span class="k">Contract</span><span class="v">' + $f(s.currentCents) + '</span>' + (s.changeOrderCount ? '<span class="p2-small fmp1-faint">incl. ' + s.changeOrderCount + ' change order' + (s.changeOrderCount > 1 ? 's' : '') + '</span>' : '') + '</div>' +
         '<div><span class="k">Paid</span><span class="v">' + $f(s.paidCents) + '</span></div><div><span class="k">Balance</span><span class="v">' + $f(s.balanceCents) + '</span></div>' +
         '<div><span class="k">Next due</span><span class="v">' + (nd ? $f(nd.amountCents - FM.invoicePaidCents(nd)) : '—') + '</span>' + (nd ? '<span class="p2-small fmp1-faint">' + esc(nd.label) + ' · ' + longDate(nd.dueDate) + '</span>' : '') + '</div></div>') +
-      '<div class="p2-row">' + acts + '<button class="fmp1-btn fmp1-btn--quiet" data-cutpljob title="Save the homes, cabinets and drawings of this project as a template on its customer">Save as template</button><button class="fmp1-btn fmp1-btn--quiet" data-dup title="Start a new project from this one: customer, cabinets, pricing and drawings">Duplicate project</button>' + (me().access === 'full' && !j.testVoid ? '<button class="fmp1-btn fmp1-btn--quiet" data-tv title="For test projects and mistakes: left out of every total and list. Can be restored.">Mark Test / Void</button>' : '') + '</div>' +
+      '<div class="p2-row">' + acts + '<details class="p2-more"><summary>More</summary><div class="p2-more-menu">' + more + '</div></details></div>' +
       (window.P2Flows && window.P2Flows.dupConfirm ? window.P2Flows.dupConfirm(ctx(), j) : '') + form + voidForm(j) + '</div>';
+    var curStep = j.stage !== 'lost' && window.FMSteps ? nextOf(j).current : null, prevStep = null;
     var tabs = '<nav class="p2-tabs" aria-label="Project sections">' + Object.keys(TABS).map(function (k) {
-      return '<a href="#/job/' + encodeURIComponent(j.jobCode) + '/' + k + '"' + (k === tab ? ' aria-current="page"' : '') + '>' + TABS[k] + '</a>';
+      var sk = TABSTEP[k] || '', cls = (sk && sk !== prevStep ? ' grp' : '') + (sk && sk === curStep ? ' is-stage' : ''); prevStep = sk || prevStep;
+      return '<a href="#/job/' + encodeURIComponent(j.jobCode) + '/' + k + '"' + (sk ? ' data-step="' + sk + '" title="Part of: ' + STEPNAME[sk] + '"' : '') + (cls ? ' class="' + cls.trim() + '"' : '') + (k === tab ? ' aria-current="page"' : '') + '>' + TABS[k] + '</a>';
     }).join('') + '</nav>';
     var bodyFn = { estimate: function (jj) { return window.P2Estimate ? window.P2Estimate.render(ctx(), jj) : '<p>Estimate is loading…</p>'; }, shipping: function (jj) { return window.P2Ship ? window.P2Ship.tab(ctx(), jj) : '<p>Shipping is loading…</p>'; }, overview: tabOverview, cabinets: tabCabinets, elevations: tabElevations, changes: tabChanges, contract: tabContract, invoices: tabInvoices, documents: tabDocuments, activity: tabActivity }[tab] || tabOverview;
     return head + tabs + bodyFn(j);
   }
 
   /* ---------- One clear next step (HANDOFF §41): five numbered steps and "Next up" ---------- */
+  function nextOf(j) {
+    var S = window.FMSteps; if (!S) return null;
+    return S.of(j, { estimateStatus: window.FMEstimate ? window.FMEstimate.status(j) : null, shipping: window.FMShipping ? window.FMShipping.status(j, TODAY) : null });
+  }
   function stepsBar(j, tab) {
     var S = window.FMSteps; if (!S) return '';
     var shp = window.FMShipping ? window.FMShipping.status(j, TODAY) : null;
-    var st = S.of(j, { estimateStatus: window.FMEstimate ? window.FMEstimate.status(j) : null, shipping: shp }), nx = st.next;
+    var st = nextOf(j), nx = st.next;
     var bar = '<ol class="js-steps" aria-label="Where this project is">' + st.steps.map(function (s, i) {
-      return '<li class="is-' + s.state + '"' + (s.state === 'now' ? ' aria-current="step"' : '') + '><span>' + (s.state === 'done' ? '✓' : i + 1) + '</span>' + esc(s.label) + '</li>'; }).join('') + '</ol>';
+      return '<li class="is-' + s.state + (TABSTEP[tab] === s.key ? ' is-here' : '') + '" data-step="' + s.key + '"' + (s.state === 'now' ? ' aria-current="step"' : '') + (TABSTEP[tab] === s.key ? ' title="You are working in this step"' : '') + '><span>' + (s.state === 'done' ? '✓' : i + 1) + '</span>' + esc(s.label) + '</li>'; }).join('') + '</ol>';
     var users = window.P2Users ? window.P2Users.list() : [];
     var sales = '<label class="js-sales"><span>Salesperson</span><select class="fmp1-input" data-jobsales><option value="">Choose…</option>' + users.map(function (u) { return '<option' + (u.name === j.salesperson ? ' selected' : '') + '>' + esc(u.name) + '</option>'; }).join('') + '</select></label>';
-    var next = nx ? '<div class="js-next"><span class="fmp1-eyebrow">Next up</span><b>' + esc(nx.text) + '</b>' + (nx.tab !== tab ? '<a class="fmp1-btn fmp1-btn--primary" href="#/job/' + encodeURIComponent(j.jobCode) + '/' + nx.tab + '">Go</a>' : '<span class="p2-small fmp1-faint">on this page</span>') + '</div>' : '';
+    var nact = nx && nx.action ? FM.availableActions(j).filter(function (a) { return a.id === (nx.action === 'factory' ? 'order' : nx.action) && !a.blockedReason; })[0] : null;
+    var next = nx ? '<div class="js-next"><span class="fmp1-eyebrow">Next up</span><b>' + esc(nx.text) + '</b>' + (nact ? '<button class="fmp1-btn fmp1-btn--primary" data-act="' + nact.id + '">' + esc(nact.label) + '</button>' : nx.tab !== tab ? '<a class="fmp1-btn fmp1-btn--primary" href="#/job/' + encodeURIComponent(j.jobCode) + '/' + nx.tab + '">' + esc(nx.cta || 'Go') + '</a>' : '<span class="p2-small fmp1-faint">on this page</span>') + '</div>' : '';
     return bar + '<div class="js-row">' + next + sales + '</div>' + (shp && window.P2Ship ? '<div class="js-ship"><span class="fmp1-eyebrow">Shipping</span>' + window.P2Ship.badge(ctx(), j) + (tab !== 'shipping' ? '<a class="p2-small" href="#/job/' + encodeURIComponent(j.jobCode) + '/shipping">Open</a>' : '') + '</div>' : '');
   }
 
@@ -263,20 +306,80 @@
       (j.stage !== 'quote' && j.stage !== 'lost' ? ' To cancel a signed contract, void the contract instead; that\'s separate.' : '') + '</span>' +
       (ui.tv.error ? '<span class="p2-small" role="alert" style="color:var(--fmp1-alert-ink)">' + esc(ui.tv.error) + '</span>' : '') + '</div>';
   }
+  /* ---------- Overview: a quick dashboard (2.19.0, owner Dec 11) ----------
+     Signed contract · estimate · invoices (open and paid, each a link) · change orders · the build. The cost summary stays in the header. */
+  function dashTile(title, headline, sub, body, link) {
+    return '<div class="fmp1-card p2-pad p2-tile"><div class="p2-between"><span class="fmp1-eyebrow">' + esc(title) + '</span>' + (link ? '<a class="p2-small" href="' + link[0] + '">' + esc(link[1]) + '</a>' : '') + '</div>' +
+      '<div class="p2-tile-head">' + headline + '</div>' + (sub ? '<span class="p2-small fmp1-faint">' + sub + '</span>' : '') + (body || '') + '</div>';
+  }
   function tabOverview(j) {
-    var warn = FM.jobWarnings(j).filter(function (w) { return !((j.stage === 'quote' || j.stage === 'lost') && w.key === 'billing'); }).map(function (w) { return '<li><span>' + esc(w.text) + '</span></li>'; }).join('');
-    if (window.FMShipping) warn += window.FMShipping.attention(j, TODAY).map(function (w) { return '<li><span>' + esc(w.text) + '</span><a class="p2-small" href="#/job/' + encodeURIComponent(j.jobCode) + '/shipping">Shipping</a></li>'; }).join('');
-    var p = j.pricing;
-    var pricing = p ? '<div class="fmp1-card p2-pad"><span class="fmp1-eyebrow">This job\'s pricing</span><ul class="p2-list">' +
-      (p.markupPct != null ? '<li><span>Markup</span><b>' + p.markupPct + '%</b></li>' : '<li><span>Markup</span><b>' + esc(p.note || 'Per line') + '</b></li>') +
-      '<li><span>Mfr. discount (of cost)</span><b>' + p.discountPctOfCost + '%</b></li><li><span>G&amp;A</span><b>' + p.gaPct + '%</b></li><li><span>Sales tax (product)</span><b>' + p.taxPct + '%</b></li>' +
-      (p.assemblyHours != null ? '<li><span>Assembly (per home)</span><b>' + (p.assemblyHours ? p.assemblyHours + ' h × ' + $f(p.assemblyRateCents) + ' = ' + $f(p.assemblyCents) : 'None') + '</b></li>' :
-        p.assemblyCents != null ? '<li><span>Assembly (per home)</span><b>' + $f(p.assemblyCents) + ' flat</b></li>' : '') +
-      (p.plan && window.P2Flows ? '<li><span>Payment plan</span><b>' + window.P2Flows.planStages(p).map(function (st) { return esc(st.name) + ' ' + st.pct + '%'; }).join(' · ') + '</b></li>' : '') + '</ul><p class="p2-note">Set on this job, never per customer.</p></div>' : '';
-    var log = store.log(j.jobCode).slice(0, 5).map(function (e) { return '<li><span>' + esc(e.text) + '</span><span class="fmp1-faint p2-small">' + esc(e.by) + '</span></li>'; }).join('');
+    var code = encodeURIComponent(j.jobCode), href = function (t) { return '#/job/' + code + '/' + t; };
+    var quote = j.stage === 'quote' || j.stage === 'lost', later = quote && window.FMSteps && window.FMSteps.missing ? window.FMSteps.missing(j) : [];
+    var warn = FM.jobWarnings(j).filter(function (w) { return !(quote && (w.key === 'billing' || (w.key === 'email' && later.length))); }).map(function (w) { return '<li><span>' + esc(w.text) + '</span></li>'; }).join('');
+    if (later.length && j.stage === 'quote') warn = '<li><span>Before the contract: add ' + esc(later.map(function (x) { return x.label; }).join(', ')) + '. Not needed for the estimate or design.</span><a class="p2-small" href="' + href('contract') + '">Add them</a></li>' + warn;   // owner, Nov 21: estimate first, details when they're known
+    if (window.FMShipping) warn += window.FMShipping.attention(j, TODAY).map(function (w) { return '<li><span>' + esc(w.text) + '</span><a class="p2-small" href="' + href('shipping') + '">Shipping</a></li>'; }).join('');
+    var s = FM.contractSummary(j), tiles = [];
+
+    /* estimate */
+    var es = window.FMEstimate ? window.FMEstimate.status(j) : { key: 'none' }, et = window.FMEstimate && j.models && j.models.length ? window.FMEstimate.totals(j) : null, ea = es.approval;
+    if (et && et.lineCount) tiles.push(dashTile('Estimate',
+      es.key === 'approved' ? '<span class="fmp1-pill fmp1-pill--good">v' + (ea.version || 1) + ' approved · locked</span> <b>' + $f(ea.totalCents) + '</b>' : es.key === 'changed' ? '<span class="fmp1-pill fmp1-pill--alert">Changed since approved</span> <b>' + $f(et.totalCents) + '</b>' : '<span class="fmp1-pill fmp1-pill--proposed">Draft</span> <b>' + $f(et.totalCents) + '</b>',
+      es.key === 'approved' ? 'Approved by ' + esc(ea.by) + (ea.at ? ' on ' + longDate(String(ea.at).slice(0, 10)) : '') : et.lineCount + ' cabinet line' + (et.lineCount === 1 ? '' : 's') + ', not approved yet', '', [href('estimate'), 'Open estimate']));
+    else if (quote) tiles.push(dashTile('Estimate', '<span class="fmp1-pill fmp1-pill--proposed">Not started</span>', 'Add the cabinets and price it', '', [href('estimate'), 'Start estimate']));
+
+    /* signed contract */
+    var esg = j.esign && j.esign.state, signedHow = window.P2Sign && j.stage !== 'quote' ? window.P2Sign.signedHow(j.esign || { state: 'none' }) : 'Signed';
+    if (j.stage === 'lost') tiles.push(dashTile('Contract', '<span class="fmp1-pill fmp1-pill--alert">Quote lost</span>', '', '', null));
+    else if (j.stage === 'quote') tiles.push(dashTile('Contract',
+      esg === 'out_for_signature' || esg === 'buyer_signed' || esg === 'sending' ? '<span class="fmp1-pill fmp1-pill--proposed">' + (esg === 'buyer_signed' ? 'Waiting on our countersignature' : 'Out for signature') + '</span>' : '<span class="fmp1-pill fmp1-pill--proposed">Not signed yet</span>',
+      es.key === 'approved' ? 'Ready to build from estimate v' + (ea.version || 1) : 'Starts once the estimate is approved', '', [href('contract'), 'Open contract']));
+    else tiles.push(dashTile('Signed contract', '<span class="fmp1-pill fmp1-pill--good">Signed</span> <b>' + $f(s.originalCents) + '</b>',
+      (j.contractedOn ? longDate(j.contractedOn) + ' · ' : '') + esc(signedHow) + (s.changeOrderCount ? ' · now ' + $f(s.currentCents) + ' with change orders' : ''), '', [href('contract'), 'Open contract']));
+
+    /* invoices: open and paid, each a link */
+    var live = (j.invoices || []).filter(function (i) { return i.status !== 'void'; });
+    if (live.length && !quote) {
+      var row = function (i) { var st = FM.invoiceState(i, TODAY), left = i.amountCents - FM.invoicePaidCents(i), paid = st.key === 'paid';
+        return '<li><button class="p2-linkbtn" data-open-inv="' + esc(i.id) + '">' + esc(i.label) + '</button><span class="p2-small ' + (st.key === 'overdue' ? '' : 'fmp1-faint') + '"' + (st.key === 'overdue' ? ' style="color:var(--fmp1-alert-ink)"' : '') + '>' + (paid ? 'Paid' : esc(st.label) + ' · due ' + longDate(i.dueDate)) + '</span><b>' + $f(paid ? i.amountCents : left) + '</b></li>'; };
+      var openI = live.filter(function (i) { return FM.invoiceState(i, TODAY).key !== 'paid'; }), paidI = live.filter(function (i) { return FM.invoiceState(i, TODAY).key === 'paid'; });
+      tiles.push(dashTile('Invoices', '<b>' + $f(s.paidCents) + '</b> <span class="p2-small fmp1-faint">paid of ' + $f(s.invoicedCents) + ' invoiced</span>', s.balanceCents > 0 ? $f(s.balanceCents) + ' still to come' : 'Everything is paid',
+        (openI.length ? '<span class="p2-small p2-lbl">Open</span><ul class="p2-list p2-tight">' + openI.map(row).join('') + '</ul>' : '') + (paidI.length ? '<span class="p2-small p2-lbl">Paid</span><ul class="p2-list p2-tight">' + paidI.map(row).join('') + '</ul>' : ''), [href('invoices'), 'All invoices']));
+    } else if (!quote) tiles.push(dashTile('Invoices', '<span class="fmp1-pill fmp1-pill--proposed">None yet</span>', '', '', [href('invoices'), 'Open invoices']));
+    else tiles.push(dashTile('Invoices', '<span class="fmp1-faint">None yet</span>', 'Invoices are made when the contract is signed.', '', null));
+
+    /* change orders */
+    var cos = (j.changeOrders || []);
+    if (cos.length || !quote) tiles.push(dashTile('Change orders', cos.length ? '<b>' + cos.length + '</b> <span class="p2-small fmp1-faint">' + (s.changeOrderCents ? (s.changeOrderCents > 0 ? '+' : '') + $f(s.changeOrderCents) + ' on the contract' : 'no change to the total') + '</span>' : '<span class="fmp1-faint">None</span>', '',
+      cos.length ? '<ul class="p2-list p2-tight">' + cos.map(function (co) { return '<li><a href="' + href('changes') + '">Change order ' + esc(co.number) + '</a><span class="p2-small fmp1-faint">' + esc(co.status) + '</span><b>' + $f(co.amountCents || 0) + '</b></li>'; }).join('') + '</ul>' : '', [href('changes'), cos.length ? 'Open' : 'Start one']));
+
+    /* the build */
+    if (!quote) {
+      var order = ['contract_signed', 'deposit_paid', 'factory_ordered', 'delivered', 'final_paid', 'complete'], at = order.indexOf(j.stage);
+      var marks = [['Deposit', 1], ['Factory order', 2], ['Delivered', 3], ['Final payment', 4], ['Closed', 5]].map(function (m) { return '<li class="' + (at >= m[1] ? 'is-done' : at === m[1] - 1 ? 'is-now' : '') + '"><i>' + (at >= m[1] ? '✓' : '') + '</i>' + esc(m[0]) + '</li>'; }).join('');
+      var shipB = window.P2Ship && window.FMShipping && window.FMShipping.status(j, TODAY) ? window.P2Ship.badge(ctx(), j) : '';
+      tiles.push(dashTile('The build', '<b>' + esc(FM.stageLabel(j.stage)) + '</b>', j.deliveryDate ? 'Delivery ' + longDate(j.deliveryDate) : '', '<ol class="p2-build">' + marks + '</ol>' + (shipB ? '<div>' + shipB + '</div>' : ''), window.P2Ship ? [href('shipping'), 'Shipping'] : null));
+    }
+
+    /* shortcuts: every document the tool made for this project, one click each (owner, Dec 11). Each opens the same viewer as on its own tab. */
+    var sc = [], chip = function (step, attr, title, sub) { return '<li><button class="p2-sc" data-step="' + step + '" ' + attr + '><span class="p2-docicon" aria-hidden="true"></span><span class="p2-doctext"><b>' + esc(title) + '</b><span class="p2-small fmp1-faint">' + sub + '</span></span></button></li>'; };
+    if (et && et.lineCount) {
+      var elk = es.key === 'approved' ? 'Approved and locked · v' + (ea.version || 1) : es.key === 'changed' ? 'Changed since approval' : 'Draft';
+      sc.push(chip('estimate', 'data-esdoc="internal"', 'Internal estimate', esc(elk) + ' · shows markup'));
+      sc.push(chip('estimate', 'data-esdoc="customer"', 'Customer estimate', esc(elk) + ' · no markup'));
+    }
+    if (j.stage !== 'lost' && (!quote || es.key === 'approved' || j.esign)) sc.push(chip('estimate', 'data-open-packet', quote ? 'Contract packet' : 'Contract packet', quote ? 'Not signed yet' : 'As signed: summary, schedule, quote'));
+    (j.documents || []).filter(function (d) { return !d.removed && !d.uploadedBy && d.kind === 'contract'; }).forEach(function (d) { sc.push(chip('estimate', 'data-open-file="' + esc(window.FMFiles.key(d)) + '"', d.title || 'Signed contract', 'Signed original' + (d.pages ? ' · ' + d.pages + ' pages' : ''))); });
+    if (j.elevations && j.elevations.rooms && j.elevations.rooms.length) sc.push(chip('design', 'data-elprint', 'Elevations', j.elevations.rooms.length + ' room' + (j.elevations.rooms.length === 1 ? '' : 's') + ' · print or save PDF'));
+    if (!quote) {
+      var ordI = live.filter(function (i) { return FM.invoiceState(i, TODAY).key !== 'paid'; }).concat(live.filter(function (i) { return FM.invoiceState(i, TODAY).key === 'paid'; }));
+      ordI.forEach(function (i) { var st = FM.invoiceState(i, TODAY); sc.push(chip('order', 'data-open-inv="' + esc(i.id) + '"', i.label, st.key === 'paid' ? 'Paid · ' + $f(i.amountCents) : esc(st.label) + ' · ' + $f(i.amountCents - FM.invoicePaidCents(i)))); });
+    }
+    (j.changeOrders || []).filter(function (co) { return co.status !== 'withdrawn' && co.kind !== 'outside'; }).forEach(function (co) { sc.push(chip('order', 'data-codoc="' + esc(co.id) + '"', 'Change order ' + co.number, esc(co.status) + ' · ' + $f(co.amountCents || 0))); });
+    var shortcuts = sc.length ? '<div class="fmp1-card p2-pad"><div class="p2-between"><span class="fmp1-eyebrow">Documents and PDFs</span><a class="p2-small" href="' + href('documents') + '">All files</a></div><ul class="p2-scs">' + sc.join('') + '</ul></div>' : '';
+    var attention = warn ? '<div class="fmp1-card p2-pad"><span class="fmp1-eyebrow">Needs attention</span><ul class="p2-list">' + warn + '</ul></div>' : '';
     var design = window.P2Elev && window.P2Elev.hero ? window.P2Elev.hero(ctx(), j) : '';
-    return design + '<div class="p2-grid"><div class="fmp1-card p2-pad"><span class="fmp1-eyebrow">Needs attention</span>' + (warn ? '<ul class="p2-list">' + warn + '</ul>' : '<p class="p2-ok">Nothing on this job needs attention.</p>') + '</div>' +
-      (window.P2Emails ? window.P2Emails.card(ctx(), j) : '') + pricing + '<div class="fmp1-card p2-pad"><span class="fmp1-eyebrow">Recent activity</span>' + (log ? '<ul class="p2-list">' + log + '</ul>' : '<p class="p2-empty">No activity recorded in this preview yet.</p>') + '</div>' + (window.P2Group3 ? window.P2Group3.closeCard(ctx(), j) : '') + '</div>';
+    return attention + '<div class="p2-dash">' + tiles.join('') + '</div>' + shortcuts + design +
+      '<div class="p2-grid">' + (window.P2Emails ? window.P2Emails.card(ctx(), j) : '') + (window.P2Group3 ? window.P2Group3.closeCard(ctx(), j) : '') + '</div>';
   }
 
   function tabCabinets(j) {
@@ -331,7 +434,7 @@
           ? '<span class="p2-chkform"><input class="fmp1-input" data-chkref value="' + esc(ui.chk.value || '') + '" placeholder="Check #" aria-label="Check number" data-autofocus inputmode="numeric"><button class="fmp1-btn fmp1-btn--primary" data-chksave="' + esc(key) + '">Save</button><button class="fmp1-btn fmp1-btn--quiet" data-chkcancel>Cancel</button>' +
             (ui.chk.error ? '<span role="alert" style="color:var(--fmp1-alert-ink)">' + esc(ui.chk.error) + '</span>' : '') + '</span>'
           : ' · <span style="color:var(--fmp1-alert-ink)">no check #</span> <button class="p2-linkbtn" data-chkadd="' + esc(key) + '">Add check #</button>';
-        return longDate(p.date) + ' · ' + $f(p.amountCents) + ref;
+        return longDate(p.date) + ' · ' + $f(p.amountCents) + ref + (window.P2Invoicing && window.P2Invoicing.payTag ? window.P2Invoicing.payTag(ctx(), j, inv, p, pi) : '');
       }).join('<br>');
       var tone = st.key === 'paid' ? 'fmp1-pill--good' : st.key === 'overdue' || st.key === 'credit' ? 'fmp1-pill--alert' : 'fmp1-pill--proposed';
       var row = '<tr><td><button class="p2-linkbtn" data-open-inv="' + esc(inv.id) + '">' + esc(inv.label) + '</button><br><span class="fmp1-faint p2-small">Due ' + longDate(inv.dueDate) + '</span>' + (window.P2Invoicing ? window.P2Invoicing.rowTag(ctx(), j, inv) : '') + '</td>' +
@@ -355,19 +458,32 @@
     var SC = window.FMSchedule; if (!SC || j.stage === 'quote' || j.stage === 'lost' || j.testVoid) return '';
     var revs = j.scheduleRevisions || [], last = revs[revs.length - 1];
     var note = last ? '<p class="p2-small fmp1-faint" style="margin:6px 0 0">Schedule revised ' + longDate(last.on) + ' by ' + esc(last.by) + ' (asked by ' + esc(last.askedName) + '): ' + esc(last.reason) + '.</p>' : '';
-    if (!ui.sched || ui.sched.job !== j.jobCode) return '<div class="p2-row" style="margin-top:10px"><button class="fmp1-btn" data-schedopen>Adjust schedule</button><span class="p2-small fmp1-faint">Move a due date, move money between invoices, or split one. Paid invoices and change-order invoices stay as they are.</span></div>' + note;
+    var follows = SC.contractInvoices(j).map(function (v, n) { return { v: v, rule: SC.ruleOf(j, v, n) }; }).filter(function (x) { return x.rule === 'delivery'; });
+    var delLine = '<div class="p2-row p2-wrap" style="margin-top:10px"><b>Delivery date: ' + (j.deliveryDate ? longDate(j.deliveryDate) : 'not set') + '</b><button class="fmp1-btn" data-deliveryopen>Change delivery date</button><span class="p2-small fmp1-faint">' +
+      (follows.length ? follows.map(function (x) { return esc(x.v.label) + (FM.invoicePaidCents(x.v) > 0 ? ' (paid)' : ''); }).join(', ') + ' follow' + (follows.length === 1 ? 's' : '') + ' it. ' : 'No invoice is tied to it; in Adjust schedule, set an invoice to "On delivery" to have it follow. ') + 'The timeline will move; change it here any time.</span></div>';
+    if (!ui.sched || ui.sched.job !== j.jobCode) return delLine + '<div class="p2-row" style="margin-top:10px"><button class="fmp1-btn" data-schedopen>Adjust schedule</button><span class="p2-small fmp1-faint">Move a due date, choose "on delivery" or "on a date", move money between invoices, or split one. Paid invoices and change-order invoices stay as they are.</span></div>' + note;
+    if (ui.sched.mode === 'delivery') {
+      var D = ui.sched, errs0 = D.errors && D.errors.length ? '<div class="fmp1-note fmp1-note--alert p2-small" role="alert"><ul class="p2-errs">' + D.errors.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : '';
+      return '<div class="fmp1-card p2-pad" style="margin-top:12px" data-schedform><b>Change the delivery date</b><p class="p2-small fmp1-faint" style="margin:4px 0 8px">' + (follows.length ? 'These move with it (unpaid only): ' + follows.map(function (x) { return esc(x.v.label); }).join(', ') + '.' : 'No invoice follows the delivery date right now.') + ' Only dates change, so anyone can save it. It\'s logged.</p>' + errs0 +
+        '<div class="p2-ctgrid"><label class="p2-fld"><span>New delivery date</span><input class="fmp1-input" type="date" data-schedq="delDate" value="' + esc(D.delDate || '') + '"></label>' +
+        '<label class="p2-fld"><span>Who asked</span><select class="fmp1-input" data-schedq="askedBy"><option value="customer"' + (D.askedBy !== 'us' ? ' selected' : '') + '>The customer</option><option value="us"' + (D.askedBy === 'us' ? ' selected' : '') + '>Fremont Makers</option></select></label>' +
+        '<label class="p2-fld"><span>Name</span><input class="fmp1-input" data-schedq="askedName" value="' + esc(D.askedName || '') + '"></label>' +
+        '<label class="p2-fld" style="grid-column:span 2"><span>Why</span><input class="fmp1-input" data-schedq="reason" value="' + esc(D.reason || '') + '" placeholder="e.g. Supplier shipping date moved"></label></div>' +
+        '<div class="p2-row" style="margin-top:10px"><button class="fmp1-btn fmp1-btn--primary" data-delsave>Save delivery date</button><button class="fmp1-btn fmp1-btn--quiet" data-schedcancel>Cancel</button></div></div>';
+    }
     var S = ui.sched, chk = SC.check(j, S.draft, { today: TODAY });
     var rows = S.draft.map(function (r, i) {
       var locked = r.paidCents > 0, dis = locked ? ' disabled' : '';
       return '<tr><td>' + (r.id ? esc(r.label) + (locked ? ' <span class="fmp1-pill fmp1-pill--good">paid · locked</span>' : '') : '<input class="fmp1-input p2-lbl" data-schedf="' + i + ':label" value="' + esc(r.label) + '" aria-label="Name of the new invoice">') + '</td>' +
-        '<td><input class="fmp1-input" type="date" data-schedf="' + i + ':dueDate" value="' + esc(r.dueDate || '') + '" aria-label="Due date"' + dis + '></td>' +
+        '<td>' + (r.dueRule === 'signing' ? '<span class="fmp1-faint">On signing</span>' : '<select class="fmp1-input" data-schedf="' + i + ':dueRule" aria-label="When it is due"' + dis + '><option value="delivery"' + (r.dueRule === 'delivery' ? ' selected' : '') + '>On delivery</option><option value="date"' + (r.dueRule !== 'delivery' ? ' selected' : '') + '>On a date</option></select>') + '</td>' +
+        '<td>' + (r.dueRule === 'delivery' ? '<b>' + (j.deliveryDate ? longDate(j.deliveryDate) : 'no date set') + '</b>' : '<input class="fmp1-input" type="date" data-schedf="' + i + ':dueDate" value="' + esc(r.dueDate || '') + '" aria-label="Due date"' + dis + '>') + '</td>' +
         '<td class="r"><input class="fmp1-input p2-amt" inputmode="decimal" data-schedf="' + i + ':amount" value="' + (r.amountCents / 100).toFixed(2) + '" aria-label="Amount"' + dis + '></td>' +
         '<td class="r p2-act">' + (locked ? '' : '<button class="fmp1-btn fmp1-btn--quiet" data-schedsplit="' + i + '">Split</button>' + (S.draft.length > 1 ? '<button class="fmp1-btn fmp1-btn--quiet" data-schedrm="' + i + '">Remove</button>' : '')) + '</td></tr>';
     }).join('');
     var bal = chk.draftCents === chk.totalCents ? '<b class="p2-ok">✓ Adds up to ' + $f(chk.totalCents) + '</b>' : '<b style="color:var(--fmp1-alert-ink)">Adds up to ' + $f(chk.draftCents) + ' of ' + $f(chk.totalCents) + '</b>';
     var errs = S.errors && S.errors.length ? '<div class="fmp1-note fmp1-note--alert p2-small" role="alert"><ul class="p2-errs">' + S.errors.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : '';
     return '<div class="fmp1-card p2-pad" style="margin-top:12px" data-schedform><div class="p2-between"><b>Adjust the payment schedule</b><span class="p2-small fmp1-faint">Change-order invoices aren\'t part of this</span></div>' + errs +
-      '<div class="fmp1-table-wrap"><table class="fmp1-table p2-sched-ed"><thead><tr><th>Invoice</th><th>Due</th><th class="r">Amount</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="fmp1-table-wrap"><table class="fmp1-table p2-sched-ed"><thead><tr><th>Invoice</th><th>Due</th><th>Date</th><th class="r">Amount</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<div class="p2-between p2-small">' + bal + '<span class="fmp1-faint">' + (chk.moved ? 'Moves money: needs Full access.' : 'Dates only: anyone can save it.') + '</span></div>' +
       '<div class="p2-ctgrid" style="margin-top:10px"><label class="p2-fld"><span>Who asked</span><select class="fmp1-input" data-schedq="askedBy"><option value="customer"' + (S.askedBy !== 'us' ? ' selected' : '') + '>The customer</option><option value="us"' + (S.askedBy === 'us' ? ' selected' : '') + '>Fremont Makers</option></select></label>' +
       '<label class="p2-fld"><span>Name</span><input class="fmp1-input" data-schedq="askedName" value="' + esc(S.askedName || '') + '"></label>' +
@@ -377,7 +493,14 @@
   function schedClick(t, j) {
     var SC = window.FMSchedule, S = ui.sched;
     if (t.hasAttribute('data-schedopen')) { ui.sched = { job: j.jobCode, draft: SC.draftFrom(j), askedBy: 'customer', askedName: (j.contacts && j.contacts.signer) || '', reason: '', errors: [] }; render(); return true; }
+    if (t.hasAttribute('data-deliveryopen')) { ui.sched = { job: j.jobCode, mode: 'delivery', delDate: j.deliveryDate || '', askedBy: 'customer', askedName: (j.contacts && j.contacts.signer) || '', reason: '', errors: [] }; render(); return true; }
     if (!S || S.job !== j.jobCode) return false;
+    if (t.hasAttribute('data-delsave')) {
+      var dr = SC.moveDelivery(j, S.delDate, me(), { askedBy: S.askedBy, askedName: S.askedName, reason: S.reason }, { today: TODAY });
+      if (!dr.ok) { S.errors = dr.errors; render(); return true; }
+      store.update(j.jobCode, function () { return dr.job; }, dr.log, me().name);
+      ui.sched = null; ui.paidNote = 'Delivery date saved' + (dr.followed.length ? '; ' + dr.followed.length + ' invoice' + (dr.followed.length === 1 ? '' : 's') + ' moved with it.' : '.'); render(); return true;
+    }
     if (t.hasAttribute('data-schedcancel')) { ui.sched = null; render(); return true; }
     if (t.dataset.schedsplit) { S.draft = SC.split(S.draft, +t.dataset.schedsplit); render(); var ins = root.querySelectorAll('[data-schedf$=":label"]'); if (ins.length) ins[ins.length - 1].focus(); return true; }
     if (t.dataset.schedrm) { S.draft.splice(+t.dataset.schedrm, 1); render(); return true; }
@@ -395,6 +518,8 @@
     if (el.dataset.schedf) {
       var p = el.dataset.schedf.split(':'), r = S.draft[+p[0]];
       if (p[1] === 'amount') { var n = parseFloat(String(el.value).replace(/[$,\s]/g, '')); r.amountCents = isNaN(n) ? 0 : Math.round(n * 100); } else r[p[1]] = el.value;
+      if (p[1] === 'dueRule' && el.value === 'delivery') { var jj = store.job(S.job); if (jj && jj.deliveryDate) r.dueDate = jj.deliveryDate; }
+      if (p[1] === 'dueDate') r.dueRule = 'date';
       return true;
     }
     return false;
@@ -417,7 +542,7 @@
     var contract = docRows(j, { only: S.contract });
     var cos = S.changeOrders.length ? S.changeOrders.map(function (g) {
       var co = (j.changeOrders || []).filter(function (x) { return x.number === g.number; })[0];
-      var gen = co && co.status !== 'withdrawn' ? '<li><button class="p2-docrow" data-codoc="' + esc(co.id) + '"><span class="p2-docicon" aria-hidden="true"></span><span class="p2-doctext"><b>Change order ' + g.number + ' (from the tool)</b><span class="p2-small fmp1-faint">For the buyer to sign · printed from what\'s on the job</span></span><span class="p2-docopen">Open</span></button></li>' : '';
+      var gen = co && co.status !== 'withdrawn' && co.kind !== 'outside' ? '<li><button class="p2-docrow" data-codoc="' + esc(co.id) + '"><span class="p2-docicon" aria-hidden="true"></span><span class="p2-doctext"><b>Change order ' + g.number + ' (from the tool)</b><span class="p2-small fmp1-faint">For the buyer to sign · printed from what\'s on the job</span></span><span class="p2-docopen">Open</span></button></li>' : '';
       return '<div class="p2-docgroup"><div class="p2-between"><b>Change order ' + g.number + (g.reason ? ' · ' + esc(g.reason) : '') + '</b><span class="p2-row">' + (g.status ? '<span class="fmp1-pill">' + esc(g.status) + '</span>' : '') +
         '<label class="fmp1-btn fmp1-btn--quiet p2-filebtn">Attach a file<input type="file" data-upload data-upco="' + g.number + '" accept="' + FF.accept() + '"></label></span></div>' +
         '<ul class="p2-docs">' + gen + docRowsList(j, g.docs, { removable: true }) + '</ul>' + (gen || g.docs.length ? '' : '<p class="p2-small fmp1-faint">No files yet.</p>') + '</div>';
@@ -511,7 +636,7 @@
   function booksDashboard(jobs) {
     var d = BK.dashboard(jobs, TODAY);
     var steps = window.FMSteps ? window.FMSteps.today(store.jobs(), window.FMSign, TODAY, { estimateStatus: window.FMEstimate ? window.FMEstimate.status : null, shipping: window.FMShipping ? function (jj) { return window.FMShipping.attention(jj, TODAY); } : null }) : [];
-    var todos = steps.concat(window.FMInvoicing ? window.FMInvoicing.todo(store.jobs(), TODAY).map(function (x) { x.status = x.kind === 'invoice' ? 'Send' : 'Finance'; return x; }) : []).map(function (x) {
+    var todos = steps.concat(window.FMInvoicing ? window.FMInvoicing.todo(store.jobs(), TODAY).map(function (x) { x.status = { invoice: 'Send', finance: 'Finance', verify: 'Verify', receipt: 'Receipt' }[x.kind] || 'Invoices'; return x; }) : []).map(function (x) {
       var jj = store.job(x.jobCode) || {}; return { jobCode: x.jobCode, tab: x.tab, tone: x.kind === 'remind' || x.kind === 'countersign' || x.tone === 'alert' ? 'alert' : 'check', status: x.status, title: x.text, customer: jj.customer, action: 'Open' }; });
     d.attention = (window.P2Mail ? window.P2Mail.today(ctx()) : []).concat(todos, d.attention);
     var kpis = '<div class="p2-kpis">' + d.kpis.map(function (k) {
@@ -701,7 +826,7 @@
   function packetOpts(j) {
     var p = j.pricing || {}, signed = (j.documents || []).filter(function (d) { return d.kind === 'contract'; })[0], models = [], byM = {};
     (j.houses || []).forEach(function (h) { var k = h.model || h.name; if (!byM[k]) { byM[k] = { name: k, houses: 0, cents: 0 }; models.push(byM[k]); } byM[k].houses++; byM[k].cents += h.totalCents || 0; });
-    return { today: TODAY, quotes: quotesFor(j), elevations: window.P2Elev ? window.P2Elev.docPages(ctx(), j) : '', elevationsFlag: window.P2Elev && j.stage === 'quote' ? window.P2Elev.prelim(ctx(), j) : '',
+    return { today: TODAY, quotes: quotesFor(j), elevations: window.P2Elev ? window.P2Elev.docPages(ctx(), j) : '', elevMode: j.elevMode || 'ours', elevationsFlag: window.P2Elev && j.stage === 'quote' ? window.P2Elev.prelim(ctx(), j) : '',
       stages: p.plan && window.P2Flows ? window.P2Flows.planStages(p) : null, bid: !!(j.bid || j.grandfathered),
       assembly: p.assemblyHours != null ? !!(+p.assemblyHours) : true,
       dates: j.invoices.filter(function (i) { return !i.changeOrderId && i.role !== 'change_order'; }).map(function (i) { return i.dueDate; }),
@@ -832,11 +957,13 @@
   /* Uploaded files. In the live tool they're on the server (POST/GET /api/projectbuilder/files, HANDOFF §32). This preview keeps
      them in the browser (IndexedDB), so they stay on this computer only. */
   var FILESTORE = (function () {
-    var mem = {}, dbp = null;
+    var mem = {}, dbp = null, EP = window.FM_CONFIG && window.FM_CONFIG.filesEndpoint;   // live: the server file store (HANDOFF §32, §49); without it, this browser only
+    function remotePut(k, blob) { return EP ? fetch(EP + '/' + encodeURIComponent(k), { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': blob.type || 'application/octet-stream' }, body: blob }).then(function (r) { if (!r.ok) throw new Error('The file didn\'t save to the server (' + r.status + ').'); }) : Promise.resolve(); }
+    function remoteGet(k) { return EP ? fetch(EP + '/' + encodeURIComponent(k), { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.blob() : null; }).catch(function () { return null; }) : Promise.resolve(null); }
     function db() { if (!dbp) dbp = new Promise(function (res, rej) { try { var r = indexedDB.open('fm_phase2_files', 1); r.onupgradeneeded = function () { r.result.createObjectStore('files'); }; r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; } catch (e) { rej(e); } }); return dbp; }
     return {
-      put: function (k, blob) { mem[k] = blob; return db().then(function (d) { return new Promise(function (res) { var t = d.transaction('files', 'readwrite'); t.objectStore('files').put(blob, k); t.oncomplete = function () { res(); }; t.onerror = function () { res(); }; }); }).catch(function () { /* kept in memory */ }); },
-      get: function (k) { if (mem[k]) return Promise.resolve(mem[k]); return db().then(function (d) { return new Promise(function (res) { var rq = d.transaction('files').objectStore('files').get(k); rq.onsuccess = function () { res(rq.result || null); }; rq.onerror = function () { res(null); }; }); }).catch(function () { return null; }); }
+      put: function (k, blob) { mem[k] = blob; var local = db().then(function (d) { return new Promise(function (res) { var t = d.transaction('files', 'readwrite'); t.objectStore('files').put(blob, k); t.oncomplete = function () { res(); }; t.onerror = function () { res(); }; }); }).catch(function () { /* kept in memory */ }); return Promise.all([remotePut(k, blob), local]).then(function () {}); },   // a server failure is reported, never hidden
+      get: function (k) { if (mem[k]) return Promise.resolve(mem[k]); return db().then(function (d) { return new Promise(function (res) { var rq = d.transaction('files').objectStore('files').get(k); rq.onsuccess = function () { res(rq.result || null); }; rq.onerror = function () { res(null); }; }); }).catch(function () { return null; }).then(function (b) { return b || remoteGet(k); }); }
     };
   })();
   function upload(el) {
@@ -888,7 +1015,7 @@
     if (tr && !e.target.closest('a, button, input, select, textarea, label, summary') && !(window.getSelection && String(window.getSelection()))) {
       var rl = tr.querySelector('a[href^="#/"]'); if (rl) { location.hash = rl.getAttribute('href'); return; }
     }
-    var t = e.target.closest('button, a[data-npstep], a[data-costep], a[data-ctfix], a[data-coreset], a[data-esstep], a[data-cbstep]'); if (!t) return;
+    var t = e.target.closest('button, a[data-npstep], a[data-costep], a[data-ctfix], a[data-coreset], a[data-esstep], a[data-cbstep], a[data-prcpt]'); if (!t) return;
     if (window.P2Colors && window.P2Colors.click(ctx(), t)) return;
     if (window.P2Requests && window.P2Requests.click(ctx(), t)) { if (t.tagName === 'A') e.preventDefault(); return; }
     if (window.P2Estimate && window.P2Estimate.click(ctx(), t)) { if (t.tagName === 'A') e.preventDefault(); return; }
@@ -896,6 +1023,7 @@
     if (window.P2Contract && window.P2Contract.click(ctx(), t)) { if (t.tagName === 'A') e.preventDefault(); return; }
     if (window.P2Invoicing && window.P2Invoicing.click(ctx(), t)) return;
     if (window.P2Group3 && window.P2Group3.click(ctx(), t)) return;
+    if (window.P2PriceBook && window.P2PriceBook.click(ctx(), t)) return;
     if (window.P2Emails && window.P2Emails.click(ctx(), t)) return;
     if (window.P2Mail && window.P2Mail.click(ctx(), t)) return;
     if (window.P2Ship && window.P2Ship.click(ctx(), t)) return;
@@ -903,7 +1031,7 @@
     if (window.P2Sign && window.P2Sign.click(ctx(), t)) { if (t.tagName === 'A') e.preventDefault(); return; }
     if (t.tagName === 'A') e.preventDefault();   // the step tabs of New Project and change orders are links: switch steps, don't navigate
     var r = route(), j = r.area === 'job' ? store.job(r.a) : null;
-    if (t.hasAttribute('data-reset')) { store.reset(); ui.pay = ui.act = ui.viewer = ui.el = null; return render(); }
+    if (t.hasAttribute('data-reset')) { if (LIVE) return; store.reset(); ui.pay = ui.act = ui.viewer = ui.el = null; return render(); }
     if (t.dataset.filter) { ui.filter = t.dataset.filter; return render(); }
     if (t.dataset.period) { ui.period = t.dataset.period; return render(); }
     if (t.dataset.houses) { ui.open[t.dataset.houses] = !ui.open[t.dataset.houses]; return render(); }
@@ -926,13 +1054,13 @@
     if (t.hasAttribute('data-paysave') && j) {
       var v = {}; [].forEach.call(root.querySelectorAll('[data-payf]'), function (el) { v[el.dataset.payf] = el.value; });
       var amt = Math.round(parseFloat(String(v.amount).replace(/[$,]/g, '')) * 100);
-      var res = store.recordPayment(j.jobCode, ui.pay.inv, { amountCents: isNaN(amt) ? 0 : amt, date: v.date, method: v.method, reference: v.reference }, me().name);
+      var res = store.recordPayment(j.jobCode, ui.pay.inv, { amountCents: isNaN(amt) ? 0 : amt, date: v.date, method: v.method, reference: v.reference }, me().name, new Date().toISOString());
       if (!res.ok) { ui.pay.errors = res.errors; ui.pay.values = v; return render(); }
       var paidInv = j.invoices.filter(function (i) { return i.id === ui.pay.inv; })[0];
-      ui.paidNote = (paidInv && paidInv.amountCents < 0 ? 'Refund of ' : 'Payment of ') + $f(amt) + ' recorded on ' + (paidInv ? paidInv.label : 'the invoice') + '. It now shows in Payments, the job balance and Company books.';
+      ui.paidNote = (paidInv && paidInv.amountCents < 0 ? 'Refund of ' : 'Payment of ') + $f(amt) + ' recorded on ' + (paidInv ? paidInv.label : 'the invoice') + '. It now shows in Payments, the job balance and Company books. ' + (v.method === 'card' || v.method === 'ach' ? 'The receipt is ready to email below; ' : 'The receipt goes once it\'s verified; ') + 'someone else with full access verifies it.';
       ui.pay = null; return render();
     }
-    if (j && (t.hasAttribute('data-schedopen') || ui.sched) && schedClick(t, j)) return;
+    if (j && (t.hasAttribute('data-schedopen') || t.hasAttribute('data-deliveryopen') || ui.sched) && schedClick(t, j)) return;
     if (t.hasAttribute('data-tv') && j) { ui.tv = { job: j.jobCode }; return render(); }
     if (t.hasAttribute('data-tvcancel')) { ui.tv = null; return render(); }
     if (t.hasAttribute('data-tvsave') && j) {
@@ -975,6 +1103,7 @@
     if (window.P2Flows && window.P2Flows.click && window.P2Flows.click(ctx(), t, e) !== false) return;
   });
   root.addEventListener('input', function (e) {
+    if (window.P2PriceBook && window.P2PriceBook.input(ctx(), e)) return;
     if (window.P2Emails && window.P2Emails.input(ctx(), e)) return;
     if (window.P2Colors && window.P2Colors.input(ctx(), e)) return;
     if (window.P2Mail && window.P2Mail.input(ctx(), e)) return;
@@ -995,6 +1124,7 @@
     if (window.P2Flows && window.P2Flows.input) window.P2Flows.input(ctx(), e);
   });
   root.addEventListener('change', function (e) {
+    if (window.P2PriceBook && window.P2PriceBook.change(ctx(), e)) return;
     if (window.P2Emails && window.P2Emails.change(ctx(), e)) return;
     if (window.P2Mail && window.P2Mail.change(ctx(), e)) return;
     if (window.P2Ship && window.P2Ship.change(ctx(), e)) return;
@@ -1029,7 +1159,7 @@
   });
   root.addEventListener('mouseup', function (e) { if (e.target.matches && e.target.matches('input[inputmode="decimal"], input[inputmode="numeric"]') && Date.now() - lastNav < 400) e.preventDefault(); });   // keep the selection the click just made
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && ui.viewer) { var c = root.querySelector('[data-close-viewer]'); if (c) c.click(); } });
-  window.addEventListener('hashchange', function () { ui.pay = ui.pendingPay || null; ui.pendingPay = null; ui.act = null; ui.paidNote = null; ui.viewer = null; ui.esErr = null; ui.docRm = null; if (ui.up) { ui.up.msg = ui.up.err = null; } window.scrollTo(0, 0); render(); });
+  window.addEventListener('hashchange', function () { ui.pay = ui.pendingPay || null; ui.pendingPay = null; ui.act = null; ui.paidNote = null; ui.ivNote = null; ui.viewer = null; ui.esErr = null; ui.docRm = null; if (ui.up) { ui.up.msg = ui.up.err = null; } window.scrollTo(0, 0); render(); });
   window.addEventListener('resize', fitViewer);
   FMTheme.init(root); FMTheme.bind(root, root);
   if (window.P2Elev) window.P2Elev.bind(root, ctx);

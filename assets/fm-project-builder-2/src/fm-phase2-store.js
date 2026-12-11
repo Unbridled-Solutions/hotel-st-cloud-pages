@@ -268,6 +268,13 @@
           log('COMPANY', 'Cabinet colors changed by ' + user.name + ' (' + was0 + ' → ' + value.length + ' on the list).', user.name, at); save();
           return { ok: true };
         }
+        if (key === 'priceBook') {   // Company → Price book (HANDOFF §48): { targetMarginPct, minMarginPct, categories, skus }, logged with what changed
+          var PB = typeof FMPriceBook !== 'undefined' ? FMPriceBook : (function () { try { return require('./fm-phase2-pricebook.js'); } catch (e) { return null; } }()), pb = value && value.book, why = value && value.text;
+          if (!pb || (PB && !PB.valid(pb))) return { ok: false, error: 'That price book isn\'t valid.' };
+          state.settings = state.settings || {}; state.settings.priceBook = JSON.parse(JSON.stringify(pb));
+          log('COMPANY', 'Price book: ' + (why || 'changed by ' + user.name + '.'), user.name, at); save();
+          return { ok: true };
+        }
         if (key === 'emailTemplates') {   // Company → Email templates (HANDOFF §43): { <kind>: { subject, body } }, a blank one goes back to the original wording
           if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, error: 'Nothing to save.' };
           state.settings = state.settings || {}; var kinds = Object.keys(value).filter(function (k) { var t = value[k] || {}; return String(t.subject || '').trim() || String(t.body || '').trim(); }), keep = {};
@@ -331,6 +338,15 @@
         state.jobs[i] = next; if (text) log(code, text, by, at); save();
         return { ok: true, job: next };
       },
+      /* Today's date (YYYY-MM-DD) as the store knows it. Saved data keeps the date it was first made (the import date), so the app
+         calls setToday() with the real date on every load; otherwise a payment dated after the import is wrongly called "in the
+         future" (staging, Dec 4 2026: saved today was 2026-11-05). Only moves forward; a clock field, not a record, so no data changes. */
+      today: function () { return state.today; },
+      setToday: function (iso) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return { ok: false, error: 'Today must be YYYY-MM-DD.' };
+        if (!state.today || iso > state.today) state.today = iso;
+        return { ok: true, today: state.today };
+      },
       /* Record a payment on an invoice. */
       recordPayment: function (code, invId, p, by, at) {
         var j = job(code); if (!j) return { ok: false, errors: ['No job ' + code + '.'] };
@@ -339,12 +355,12 @@
         if (!(p.amountCents > 0)) errs.push(refund ? 'Enter the amount refunded.' : 'Enter the amount received.');
         else if (refund ? p.amountCents > -owed : p.amountCents > owed) errs.push(refund ? 'That\'s more than the ' + FM.fmt(-owed) + ' credit still owed.' : 'That\'s more than the ' + FM.fmt(owed) + ' still owed on this invoice.');
         if (!/^\d{4}-\d{2}-\d{2}$/.test(p.date || '')) errs.push('Enter the date it was received.');
-        else if (p.date > state.today) errs.push('The date can\'t be in the future.');
+        else if (p.date > state.today) errs.push('The date can\'t be in the future (today is ' + state.today + ').');
         if (!METHODS[p.method]) errs.push('Choose how it was paid.');
         if (p.method === 'check' && !String(p.reference || '').trim()) errs.push('Enter the check number.');
         if (errs.length) return { ok: false, errors: errs };
         var r = this.update(code, function (x) {
-          x.invoices = x.invoices.map(function (v) { if (v.id !== invId) return v; v.payments = (v.payments || []).concat([{ amountCents: refund ? -p.amountCents : p.amountCents, date: p.date, method: p.method, reference: String(p.reference || '').trim() }]); return v; });
+          x.invoices = x.invoices.map(function (v) { if (v.id !== invId) return v; v.payments = (v.payments || []).concat([{ amountCents: refund ? -p.amountCents : p.amountCents, date: p.date, method: p.method, reference: String(p.reference || '').trim(), by: by || null, at: at || null }]); return v; });
           return x;
         }, (refund ? 'Refund of ' : 'Payment of ') + FM.fmt(p.amountCents) + ' recorded on ' + inv.label + ' (' + METHODS[p.method] + (p.reference ? ' ' + p.reference : '') + ').', by, at);
         return { ok: true, job: r.job };

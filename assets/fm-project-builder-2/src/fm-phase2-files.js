@@ -17,6 +17,7 @@
   var VERSION = '1.0.0';
 
   var CATEGORIES = {
+    elevation: { label: 'Customer\'s elevations', hint: 'Elevation drawings the customer brought; they go into the contract as provided' },
     architectural: { label: 'Architectural plans', hint: 'Plans, floor plans, elevations or renderings from the client, builder or architect' },
     photo: { label: 'Photos', hint: 'Site photos, existing kitchen, damage, finished install' },
     spec: { label: 'Specs and selections', hint: 'Appliance specs, door style, color or hardware selections' },

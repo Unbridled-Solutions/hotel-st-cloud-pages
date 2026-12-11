@@ -103,6 +103,14 @@ test('an open supplier claim blocks close-out and the board\'s move to Complete 
   j.claims[0].status = 'closed'; eq(CL.moveTo(j, 'complete', '2026-11-20', 'Linds').ok, true);
 });
 
+test('close-out waits on payments to verify and on the package to finance (2.17)', function () {
+  var j = job('final_paid', [0, 1]); j.invoices.forEach(function (i, k) { i.number = 'FM-1-' + (k + 1); });
+  var k = CL.check(j); eq(k.blockers.map(function (b) { return b.key; }), ['finance']);
+  j.financeSent = { by: 'Linds' }; j.invoices[0].payments[0].by = 'Tayler';
+  eq(CL.check(j).blockers.map(function (b) { return b.key; }), ['verified']);
+  j.invoices[0].payments[0].verified = { by: 'Kristy' }; ok(CL.check(j).ready);
+});
+
 console.log('closeout.test.js\n' + results.join('\n'));
 console.log((results.length - failed) + ' passed, ' + failed + ' failed');
 if (isNode && failed) process.exit(1);

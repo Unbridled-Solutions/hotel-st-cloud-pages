@@ -1,8 +1,16 @@
 {
   "package": "fm-project-builder-phase1",
-  "version": "2.16.0",
+  "version": "2.19.0",
   "created": "2026-10-27",
   "changes": [
+    "2.19.0:  Estimate approval locks the estimate (version, banner, Unlock to edit); Internal estimate and Customer estimate buttons; single 'Next up' guidance with duplicate buttons removed and quiet actions under More; step bar and tabs colour-coded by step; Overview is a dashboard with Documents and PDFs shortcuts (estimate, contract, invoices, change orders, the build) (HANDOFF §54). Optional fields only (estimateApproval.version, estimateVersion). phase2.html unchanged.",
+    "2.18.0 (includes 2.17.4):  Payment timing follows delivery (per-invoice due rule: signing / delivery / date, Paid on delivery plan, Change delivery date after signing; FMSchedule 0.2.0); elevations optional (job.elevMode ours/customer/follow/none, customer's own uploads with note, sign-off and contract picks, red 'Elevations to follow' line, agreement wording by mode); fillers show their measurement on drawings (HANDOFF §53). phase2.html unchanged.",
+    "2.17.4: A Wholesale Cabinets QUOTATION PDF read 0 SKUs (HANDOFF §52): FMSupplierPdf 1.1.0 reads the quotation table (price paid, not the struck-through list price; SKUs like OCM-UMO and 3DB24-UMO) and New project holds the lines for review (model.pending: SKUs, qty, cost, check against the PDF subtotal, Leave out, Add these lines) before they go in. +4 tests (supplierpdf 7). 34 files, 350 tests. Server work: none. No records change; phase2.html unchanged.",
+    "2.17.3: Add a signed change order (HANDOFF §51): a change order signed outside the tool is added already executed (FMChangeOrder.signedElsewhere; kind 'outside', outside {method, signedOn, enteredBy, enteredOn}), marked signed on its date signed: contract total, own invoice, tax/cost, delivery date; signed copy filed. coSigned(…, signedOn): Mark signed from an upload keeps the date signed. +tests/signed-elsewhere.test.js (7). 34 files, 346 tests. Server work: none. No records change.",
+    "2.17.2: Payments dated after the import date were refused as \"in the future\" (HANDOFF §50): saved state kept today 2026-11-05. FMStore gains today()/setToday(iso) (forward only); the app calls store.setToday(TODAY) right after create (Hermes: after his own create line). Payment error names the date it compares against. +1 store test (20). No records change.",
+    "2.17.2 package also ships UPGRADE-2.16.0-to-2.17.2.md: one install from 2.16.0 (staging) to 2.17.2. HANDOFF §50 notes Willow Creek CO 2 is entered on staging.",
+    "2.17.1: Staging fixes (HANDOFF §49). Drawing approval picks the newest saved version when the card's remembered one isn't saved; e-sign keeps the frozen document on the request (docHtml) in live mode until FM_CONFIG.filesEndpoint exists, the sign page falls back to it and disables Start when no document loads, the file store PUTs/GETs filesEndpoint when set; FMEmails 1.1.1 logoUrl() makes the email logo a full address (opts.logoUrl, FM_CONFIG.logoUrl, logoBase) and the invoice send carries email {to, subject, text, html}; FMQuote.logoHTML uses FM_CONFIG.logoBase. +1 test (emails 7). Additive only; server: send the provided email, build filesEndpoint.",
+    "2.17.0: Owner's Nov 21 work (HANDOFF §47-§48). §47: New Project needs only the customer and a project name (FMSteps 1.1.0 missing()); Invoices & payments like TJ's (FMInvoicing 1.1.0): the desk, invoice trace, payments verified by a second Full-access person, receipts; payments gain by/at/verified/receipt; close-out waits on verification and the finance package (FMCloseout 1.2.0); every customer email in the brand voice with the logo signature (FMEmails 1.1.0; sender, logo, then shop line); darker Juniper sidebar. §48: the price book (FMPriceBook 1.0.0, 6 tests; settings.priceBook; Company > Price book): markups by kind from the SKU, special SKUs, target and minimum margin, seeded from past jobs; new lines carry book:true; the estimate Review like TJ's (FMEstimate 1.1.0 review with the book, CHECK_GROUPS); approve the estimate from the contract's Price and scope step. Additive only; no line re-priced; no invoicing math changed; no new server work beyond the §47 receipt email.",
     "2.16.0: Owner's Nov 20 work (HANDOFF §44-§46). §44: change orders end in Finalize (Download the invoice, Get it signed), who signs fixed in place (P2Sign.whoForm), Fix a mistake; invoices and change orders in the original change order look with lines grouped by color (FMDocs 1.5.0); cabinet colors from the catalog (FMColors, 4 tests; settings.cabinetColors). §45: shipping, receiving and damage claims Phase A (FMShipping, 6 tests): Shipping tab, reading WC emails (payment details never read), receiving with the 5-day window, claims and the claim packet, Shipping page, four customer emails; jobs gain supplierOrders and claims. §46: the Wholesale Cabinets inbox (FMMailIn, 8 tests): forwards from hello@fremontmakers.com to fremontmakers@gmail.com read by the server (Gmail API) and filed on their jobs; store mailIn/addMailIn/updateMailIn. Additive only.",
     "2.15.0: Owner's review of 2.14.0 (HANDOFF §43): Start + Project / + Design at the top of the menu; Search placeholder; click anywhere on a table row to open it; the design (3D view, plans, approval) on a project's Overview (P2Elev.hero); new change order opens at the top; emails to the customer (FMEmails, 5 tests): ten templates suggested by stage on Overview, editable under Company > Email templates (settings.emailTemplates, Full access, logged), used by signing and invoice emails; order board shows blockers with fix buttons (FMCloseout 1.1.0 blocker/fixFor). Additive only; no new server work.",
     "2.14.0: Group 3 (HANDOFF §42, FMCloseout, 8 tests): job costs from supplier invoice PDFs or by hand, Job P&L uses actual cost when logged; order board (#/board) moving jobs through the ledger's guards; close-out check, printable handoff packet (installed list, warranty as signed, care guide, review QR), review and referrals; sales tax from the site address (server endpoint) or typed with a reason, what's taxed list, assembly labor stays untaxed (owner). All new fields additive; store test for data saved before 2.14.0.",
@@ -63,55 +71,22 @@
     "COR FM-2609-276 · Willow Creek Estates.pdf",
     "FM-2609-314 · Braddy Builders COR 1.pdf"
   ],
-  "tests": [
-    "ledger 23",
-    "activity 13",
-    "pricing 11",
-    "quote 15",
-    "docs 10",
-    "theme 5",
-    "braddy 9",
-    "contract 26",
-    "changeorder 27",
-    "bid 6",
-    "books 7",
-    "measure 5",
-    "reports 8",
-    "address 6",
-    "schedule 6",
-    "company 8",
-    "legacy 10",
-    "files 10",
-    "requests 7",
-    "sign 17",
-    "elevations 23",
-    "store 19",
-    "estimate 5",
-    "designs 4",
-    "invoicing 5",
-    "supplierpdf 3",
-    "steps 4",
-    "closeout 10",
-    "emails 5",
-    "colors 4",
-    "mailin 8",
-    "shipping 6"
-  ],
+  "tests": 34,
   "files": [
     {
       "path": "HANDOFF.md",
-      "bytes": 249529,
-      "sha256": "253599bc65715ae084bda9610cb65b2840836f7932398bf4beb6a8d8c870ce31"
+      "bytes": 279342,
+      "sha256": "db011b5fcd161c6970229f71385b8f6dcf06baee3e522853e71e393ffd014572"
     },
     {
       "path": "HERMES-LAUNCH.md",
-      "bytes": 19569,
-      "sha256": "10243fb87097992468fc99a74d006d75c056c1a7f3a03ad0c8458b555a46167d"
+      "bytes": 19912,
+      "sha256": "6f738b476776f7975e0fa6dfcd82f27d2646225a50990f085fda7ac5ff78175f"
     },
     {
       "path": "RELEASE-NOTES.md",
-      "bytes": 11562,
-      "sha256": "07591c1d94ac7b58e46a19ed60a712b6bd622912d4c9052f6f3ca4c02f1192d6"
+      "bytes": 20166,
+      "sha256": "a2d5f3d64ca002a6b60c3280acc6cfe96880bc826759c6cb0385cdda6731d2e8"
     },
     {
       "path": "UPGRADE-2.10.0-to-2.11.0.md",
@@ -147,6 +122,41 @@
       "path": "UPGRADE-2.10.0-to-2.16.0.md",
       "bytes": 10405,
       "sha256": "2a55aeb4bad008b340a9939f04655bb30473b54d14fec236cf8a237a263e1ea3"
+    },
+    {
+      "path": "UPGRADE-2.16.0-to-2.17.0.md",
+      "bytes": 7755,
+      "sha256": "b92b00f8abc6aab6ed4ebcb059d497b6bf040578191c1a21e6f9854acd5292d1"
+    },
+    {
+      "path": "UPGRADE-2.16.0-to-2.17.2.md",
+      "bytes": 5771,
+      "sha256": "49f630f2d2bdae8e0f532d64ad55f00a44695ee347d8f422be2ffca0c320dd7d"
+    },
+    {
+      "path": "UPGRADE-2.16.0-to-2.17.3.md",
+      "bytes": 6466,
+      "sha256": "c29043c653ff5a86931b40ed97934f075e5c15e8c009210835ae21642565982e"
+    },
+    {
+      "path": "UPGRADE-2.17.0-to-2.17.1.md",
+      "bytes": 5111,
+      "sha256": "01adbeb7cceb64b5107e25843196e1066edea6bc77ccbea1e6f431888aa5b70b"
+    },
+    {
+      "path": "UPGRADE-2.17.1-to-2.17.2.md",
+      "bytes": 3361,
+      "sha256": "ba5f7ac152c4a072574ec810697255b69f5577607006462648702884a8c90952"
+    },
+    {
+      "path": "UPGRADE-2.17.2-to-2.17.3.md",
+      "bytes": 2691,
+      "sha256": "859d2c3ab7d5dac75dabb94007abdaf3d8b15726c1b30714cce9e1f23ed3dd99"
+    },
+    {
+      "path": "UPGRADE-2.17.3-to-2.17.4.md",
+      "bytes": 3410,
+      "sha256": "aa45b15ffd1323e99dbe97770ba1f9fbba7c3f19e4c90eb65cde52906c5d3399"
     },
     {
       "path": "UPGRADE-2.7.2-to-2.8.0.md",
@@ -230,8 +240,8 @@
     },
     {
       "path": "phase2.html",
-      "bytes": 81675,
-      "sha256": "03217c9b7cd8f62d343a501ffeb42c2274c55fe42dcd2a2979ebc1288674fd41"
+      "bytes": 91723,
+      "sha256": "7951b8d6cda8618a163f3c0004081ca21d591e5b68f450fd1c64379a96f1d21c"
     },
     {
       "path": "preview.html",
@@ -255,8 +265,8 @@
     },
     {
       "path": "preview/phase2-app.js",
-      "bytes": 119780,
-      "sha256": "b238b51e4b870cfcb86e428035ca9b61106190aba6e7ca461a8e78633ec24702"
+      "bytes": 142381,
+      "sha256": "188637f591ab6c565f5f355f437cc47012e726bac13c2e54c8e07d67586966de"
     },
     {
       "path": "preview/phase2-colors.js",
@@ -270,8 +280,8 @@
     },
     {
       "path": "preview/phase2-contract.js",
-      "bytes": 13949,
-      "sha256": "3a77749aa05b8b2cc8bdd3e91ea360076863c9043ba26694f597432305d05afb"
+      "bytes": 16094,
+      "sha256": "76ede54b7947ce1dbe7a56ffdb3488b3d9412601a8a18c175d6bb283fbd1ceed"
     },
     {
       "path": "preview/phase2-customers.js",
@@ -280,38 +290,38 @@
     },
     {
       "path": "preview/phase2-designs.js",
-      "bytes": 16548,
-      "sha256": "8c2c631cd96f5b6100dfcdcb04dfc3dc562a4e8c19c3669fe07edb5b8596f0be"
+      "bytes": 16776,
+      "sha256": "9c55694a1dedf2a44931b09ab5457b33323a2d5037163fc2a1ac2b7fae0e3c0e"
     },
     {
       "path": "preview/phase2-elevations.js",
-      "bytes": 87688,
-      "sha256": "9d42b599e15b1a6d0bfe968801e5c51f860ed885ecb698058befe4eb6c7c8462"
+      "bytes": 97259,
+      "sha256": "c68e75a0ed0648c741b09b51cc7f15c6e606897695a242352003dd9c3f70e054"
     },
     {
       "path": "preview/phase2-emails.js",
-      "bytes": 13742,
-      "sha256": "f7010067b9e9eb8b04b71a876bad904627e0d5719868651ecd4d5d6da09e41cf"
+      "bytes": 14043,
+      "sha256": "0285da87692659a6b9047b03949d6160366248290b319e99c3298345a7f616a7"
     },
     {
       "path": "preview/phase2-estimate.js",
-      "bytes": 31950,
-      "sha256": "6e0efd45f444f7dc96dd407099a53ee7ae58c3d234173f4a6d5ab305f7348225"
+      "bytes": 43940,
+      "sha256": "0c25c95669968a72411e135b81f8135c5c4a7c84a17de4e5a3ec4370825137cb"
     },
     {
       "path": "preview/phase2-flows.js",
-      "bytes": 145189,
-      "sha256": "2f5fb5634fd6e63e4bd36c2bc1ed534c6ef8789cfcfad9623ea2a345bf1c7b14"
+      "bytes": 160562,
+      "sha256": "c79bc74f9ea68cb136198e38b624408adef6cbf213eb36ee97e593b9c89f3d68"
     },
     {
       "path": "preview/phase2-group3.js",
-      "bytes": 31292,
-      "sha256": "49723a8478de932855258affafb95bc25a23ee971f1e29f4f195dd765b08be65"
+      "bytes": 31346,
+      "sha256": "60dee6fb81b056fee7452407542c35374b6ffebeb3878ab8f174521a4ce2c97d"
     },
     {
       "path": "preview/phase2-invoicing.js",
-      "bytes": 10076,
-      "sha256": "c1446ed774aa5d9f1312f15b59fa3ee6abf04f722822a21e5e811dbb3cbc11ad"
+      "bytes": 20094,
+      "sha256": "937d56c19ee3a7b32b419c7ff8e45ba0d480c22f27f1a422d5a12dc388e26f78"
     },
     {
       "path": "preview/phase2-mailin.js",
@@ -327,6 +337,11 @@
       "path": "preview/phase2-pdf.js",
       "bytes": 3634,
       "sha256": "c2149ef3e8cf1dc95832be77f8ece7fe2e374689446a77ad0fd49b737b5a9a27"
+    },
+    {
+      "path": "preview/phase2-pricebook.js",
+      "bytes": 9992,
+      "sha256": "5bf3f0d44e9244ba55f694c029de2dc2d72492665619e98a8920d12bcd5f2e62"
     },
     {
       "path": "preview/phase2-reports.js",
@@ -350,8 +365,8 @@
     },
     {
       "path": "preview/phase2-sign.js",
-      "bytes": 56194,
-      "sha256": "655cfa434e67601a39b695c2d20794723c16990f42845bf934ac18a95bcc656b"
+      "bytes": 63404,
+      "sha256": "f089a2016f1418ea89924224b86ef32747f00da3b73391db006debf2dbcbaeef"
     },
     {
       "path": "preview/quote-preview.js",
@@ -380,8 +395,8 @@
     },
     {
       "path": "src/fm-phase1-docs.js",
-      "bytes": 31026,
-      "sha256": "3d41a7864c8c6d3b24f9ed65228e0a1757715445445e5fd8f9f7f00b3171a5fb"
+      "bytes": 31284,
+      "sha256": "a4b10289425559216685716dec1086e73d95af0d6bbfa1ccbbe82184809b5e48"
     },
     {
       "path": "src/fm-phase1-ledger.js",
@@ -400,8 +415,8 @@
     },
     {
       "path": "src/fm-phase1-quote.js",
-      "bytes": 15212,
-      "sha256": "89008cc6dc95336db2b7532f870062e06196784b20d456d67d9efd442ab5028b"
+      "bytes": 15439,
+      "sha256": "f40389d9bed0f6f58bba2e87a703e5d842083e404c7ee1917eaafcdba81aada2"
     },
     {
       "path": "src/fm-phase1-theme-toggle.js",
@@ -420,8 +435,8 @@
     },
     {
       "path": "src/fm-phase2-agreement.js",
-      "bytes": 10906,
-      "sha256": "53d42c88fdc5889fbbdf8c35d6e533cccbf582aaa30b9a16d8d8259580270dd7"
+      "bytes": 11879,
+      "sha256": "169c74ef2642915781387bccb2a91988a99f0714d94a3789927a613dd5ec0e8b"
     },
     {
       "path": "src/fm-phase2-bid.js",
@@ -435,13 +450,13 @@
     },
     {
       "path": "src/fm-phase2-changeorder.js",
-      "bytes": 37091,
-      "sha256": "905becb53db225d24295af3e725410cda60b2d978e33d0332bd7c93d2575c784"
+      "bytes": 41798,
+      "sha256": "d44f501163e54b3c86c2a99fe1e7ad9c230db1de588beac6f6bbd30f4c6c6e3a"
     },
     {
       "path": "src/fm-phase2-closeout.js",
-      "bytes": 17718,
-      "sha256": "d56512bf733a1b3d67c27df173789a59d029cbed3f7fcf73f796179612979d7e"
+      "bytes": 18385,
+      "sha256": "79b593f56f596dac8f66a147af92b702e8308241a69d08dc0c913d7238bcee98"
     },
     {
       "path": "src/fm-phase2-colors.js",
@@ -455,8 +470,8 @@
     },
     {
       "path": "src/fm-phase2-contract.js",
-      "bytes": 24484,
-      "sha256": "29aef114853b316b735d16afc813a7d1a1ba118e1f39d1b0ec56ddbdbb4748a1"
+      "bytes": 25297,
+      "sha256": "aeb573abfb3b0ae1000076ce17f17975a0d1caa1421acba1350fb06497dd93f8"
     },
     {
       "path": "src/fm-phase2-customers.js",
@@ -470,28 +485,28 @@
     },
     {
       "path": "src/fm-phase2-elevations.js",
-      "bytes": 79237,
-      "sha256": "5f0b03b2323a6c75019035fa89f0e71c65f213b8d11321b49b5e1bbd7cbf14ef"
+      "bytes": 79860,
+      "sha256": "05e8261ba2874368fba01e43f9aa15a0f9b064b1a946210eda21e830b517f72e"
     },
     {
       "path": "src/fm-phase2-emails.js",
-      "bytes": 21867,
-      "sha256": "a03f8b4762be793e3c82f7456f17b36ff1ec4930b9529d97243acd0a352d4b56"
+      "bytes": 25413,
+      "sha256": "2ed7d54a792d15b496cd51c898ed8c4836f12377f9a525ee90fe628f50176d43"
     },
     {
       "path": "src/fm-phase2-estimate.js",
-      "bytes": 11942,
-      "sha256": "1c6aa54071d228e4c96f2b9232a67844603809788c0e670718b0a91c9df059b5"
+      "bytes": 13771,
+      "sha256": "df6b8206b4d750fa6fc2ff68246192d70b86083ca316e2461fc02653449843ad"
     },
     {
       "path": "src/fm-phase2-files.js",
-      "bytes": 9016,
-      "sha256": "7b7e2c658f21702a9e50438eb0a9416cd9c24d75f60245bfe8317b25a08ac0ad"
+      "bytes": 9156,
+      "sha256": "5dc231ec1a440deea9fa8a0e6f4256d7b8ddfb823a9f2bc7963489ef0d3d3f81"
     },
     {
       "path": "src/fm-phase2-invoicing.js",
-      "bytes": 10982,
-      "sha256": "c62365771f4a509c85b1b111876bbb580eb43e512c3274c44e1463a7137e2258"
+      "bytes": 17783,
+      "sha256": "2be6c7021916f2379a48cf00840ae2ba0b4709b487942e02f8154605253c2a2d"
     },
     {
       "path": "src/fm-phase2-legacy.js",
@@ -509,9 +524,14 @@
       "sha256": "de1e8552579d51ce6e5a7948836312d26a360dbaad18c5089a7a4459f9ca3171"
     },
     {
+      "path": "src/fm-phase2-pricebook.js",
+      "bytes": 12058,
+      "sha256": "1d01888f92117e5152feca133dbac5fc352948e222507d71a91b3e1349357464"
+    },
+    {
       "path": "src/fm-phase2-reports.js",
-      "bytes": 15904,
-      "sha256": "a70c1c7fa83ecb26e1db7e261a7f82fe39c043f7f17c349e12fc1660c1b84f5c"
+      "bytes": 15956,
+      "sha256": "fffbd770c7acf3663ac6baaf9bbc48e8baa9897d73af48c0ed1ec82b31983b0b"
     },
     {
       "path": "src/fm-phase2-requests.js",
@@ -520,8 +540,8 @@
     },
     {
       "path": "src/fm-phase2-schedule.js",
-      "bytes": 8534,
-      "sha256": "b054e8c2adf134c4abd8ba62f63a221692c8f90ffa03baf26149851467fc7512"
+      "bytes": 12278,
+      "sha256": "81383a108f912495626e124bb203667a00643fb977517b0b0003493b23797652"
     },
     {
       "path": "src/fm-phase2-shipping.js",
@@ -530,23 +550,23 @@
     },
     {
       "path": "src/fm-phase2-sign.js",
-      "bytes": 31282,
-      "sha256": "1d75a39c43333fbfee27f784668b57ce53dc0918c36cf75318cdae0713272dab"
+      "bytes": 31450,
+      "sha256": "a7c9d7adbbcf5af86fba75024f755d35bc0a4d9f4efb40682fecbff9a7d50e34"
     },
     {
       "path": "src/fm-phase2-steps.js",
-      "bytes": 7901,
-      "sha256": "e62942e23482b57848da71c23fc08977c31a712480f287bd7758b71c7c2890c1"
+      "bytes": 9227,
+      "sha256": "634312b30397d8bc6e2c4b9b03551a592f39c6c5b09d5aaf497fc030fac025dd"
     },
     {
       "path": "src/fm-phase2-store.js",
-      "bytes": 31944,
-      "sha256": "52cdea50d294429162303aca2e978e1fe8ef8bfd97f762d2d269f21eaa9cc6fd"
+      "bytes": 33468,
+      "sha256": "dcad454c9feee3a7b9e7a0944dc5c98090d2116eff4f8c5e64bcbd9df9b392db"
     },
     {
       "path": "src/fm-phase2-supplierpdf.js",
-      "bytes": 6058,
-      "sha256": "3023def3baa949a6cdcd06431e4b0f2c1eec689a6b8c67e83d2321cf7ac9ee5f"
+      "bytes": 9520,
+      "sha256": "0b3c0fa249f3072debe562b7a4495e5074a1ea8f7c6656699817cbc4b009cd03"
     },
     {
       "path": "tests/activity.test.js",
@@ -580,8 +600,8 @@
     },
     {
       "path": "tests/closeout.test.js",
-      "bytes": 9103,
-      "sha256": "c55afe1b5d0356b50d0bd6c2623e2e3a6529627943c325781811c5dbc5446bcd"
+      "bytes": 9635,
+      "sha256": "bab467dfcda31fa03f3ce97cb3e3a28f8d2b5de0d2278c699e36d4f772cce255"
     },
     {
       "path": "tests/colors.test.js",
@@ -595,8 +615,8 @@
     },
     {
       "path": "tests/contract.test.js",
-      "bytes": 17217,
-      "sha256": "d01e4eea6271429253d64b3806e60c54184a6ac1eb4ca91f94ef6084c3d3643c"
+      "bytes": 18353,
+      "sha256": "d03f77cde7b4e0cb6be45a9827ed7fd34501926c135835bd95b7510d328806a0"
     },
     {
       "path": "tests/designs.test.js",
@@ -605,23 +625,23 @@
     },
     {
       "path": "tests/docs.test.js",
-      "bytes": 9345,
-      "sha256": "f7517064bc97360fe9bcc201bdaa185c831c597056ea75509639046adfa8abf1"
+      "bytes": 10165,
+      "sha256": "0ff30001e57ba47cdd060a1940a85cf3ff8160c0cad167b867a532b6713c9d1f"
     },
     {
       "path": "tests/elevations.test.js",
-      "bytes": 21627,
-      "sha256": "48f17f98973ec38bc5b9125d464e7103096a173fe7c01d1417600793a3bdf661"
+      "bytes": 21997,
+      "sha256": "768e29c259f4288adbf6de8ac0faa20eee45bbf449420f47341f99970fd18c4b"
     },
     {
       "path": "tests/emails.test.js",
-      "bytes": 6191,
-      "sha256": "e8e0c51130ea1a8fa6f290868c159fc0c8d8f897c51f18829b1aa3f87189758a"
+      "bytes": 8761,
+      "sha256": "483a39a6799de9ee5842af6b14e17f738a07cc699a40faa04f5281e9732713ee"
     },
     {
       "path": "tests/estimate.test.js",
-      "bytes": 4604,
-      "sha256": "a2d835bfd136fd12108a1ae523f03dcbd3d194236cbd32abcffdf9c49e9af6f6"
+      "bytes": 5000,
+      "sha256": "f6fccb2a76ab2b8db3c959c7bec3142a49ca68fc86dac5f27cea8bb36ab0c3f5"
     },
     {
       "path": "tests/files.test.js",
@@ -640,8 +660,8 @@
     },
     {
       "path": "tests/invoicing.test.js",
-      "bytes": 4171,
-      "sha256": "b91ea4630f576e673504a4e23ea2a0c96ed88f10a7bcec916a6455871093e86e"
+      "bytes": 7101,
+      "sha256": "1c213c78d63a2b77012f77c4b21d938fac873b13995e28295deacbda86737eb4"
     },
     {
       "path": "tests/ledger.test.js",
@@ -662,6 +682,11 @@
       "path": "tests/measure.test.js",
       "bytes": 4439,
       "sha256": "87f7f636338422e97ce983f40d54d655be840128d82d42228fc32986d08eabe0"
+    },
+    {
+      "path": "tests/pricebook.test.js",
+      "bytes": 6507,
+      "sha256": "4e6e90dcd00d9100a2e8498df93fd79e3ee96bf53eca7229f85be06379ee6f06"
     },
     {
       "path": "tests/pricing.test.js",
@@ -685,8 +710,8 @@
     },
     {
       "path": "tests/schedule.test.js",
-      "bytes": 5251,
-      "sha256": "5932decf1444d7dbf44e3c5690f39f88e82f82c2353b2b6465b0c5462942f675"
+      "bytes": 7862,
+      "sha256": "ec0c4d0201cdf905d138d7aec9791dd8df455095a90bcd1f928f7df2cd33f602"
     },
     {
       "path": "tests/shipping.test.js",
@@ -699,24 +724,39 @@
       "sha256": "2685f7df40743e6a625dab698f8161f8e8b509fa513f4bf117b5ce5385793ba2"
     },
     {
+      "path": "tests/signed-elsewhere.test.js",
+      "bytes": 5454,
+      "sha256": "4106e21bcf580d2e31adcebc404df19e11ae1a4b1a524550553c163c695e70cc"
+    },
+    {
       "path": "tests/steps.test.js",
-      "bytes": 3657,
-      "sha256": "180d3c8ba41b00d039b6a8484d20f5b1bee2ff0d957fa2f67e869eeadd449621"
+      "bytes": 4854,
+      "sha256": "a6c527549da6d0117825025a52ad54fe790395a36e19b6d7a96826671def5f6b"
     },
     {
       "path": "tests/store.test.js",
-      "bytes": 19466,
-      "sha256": "84d3e2c013c1740281e3a836967d4c5b0601cf1a4540bad65934dbde8230ae9c"
+      "bytes": 20943,
+      "sha256": "eab7a640043887ecfd5d13d34933fb7fb2f4e49427d1fee7d11890003286be6c"
     },
     {
       "path": "tests/supplierpdf.test.js",
-      "bytes": 3680,
-      "sha256": "f9af4c8b6f58e3d59d886cd9bd7a626ae345cb4251fe7b22848950e5d366fa66"
+      "bytes": 7588,
+      "sha256": "362fd767fe6ff5665f48ad86e13351647a0e501c87aec3af0c0c3803449dc781"
     },
     {
       "path": "tests/theme.test.js",
       "bytes": 2653,
       "sha256": "29913d2a87eec230a80ba078834f6d7a6a721afb330683693c4a2fdf07fd4b4a"
+    },
+    {
+      "path": "UPGRADE-2.17.3-to-2.18.0.md",
+      "bytes": 4751,
+      "sha256": "da7cfeb9f98e3805e5380703ba5c0926158a2517fdce1a25ff1f350e6572493f"
+    },
+    {
+      "path": "UPGRADE-2.18.0-to-2.19.0.md",
+      "bytes": 3829,
+      "sha256": "c4734808f82da87767789fdddf2fbafda0eb586de318c073cc5036a58a3da1b3"
     }
   ],
   "address": {

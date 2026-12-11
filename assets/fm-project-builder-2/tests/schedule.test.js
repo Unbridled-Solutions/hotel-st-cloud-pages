@@ -82,6 +82,37 @@ test('Willow Creek: the change order invoice is kept as it is when the schedule 
   eq(r.job.invoices.map(function (i) { return [i.label, i.dueDate]; }), [['Invoice 1 · 50% at order', '2026-10-01'], ['Invoice 2 · 50% at delivery', '2026-11-24'], ['Change order 1 invoice', '2026-10-26']]);
 });
 
+/* 2.18.0: an invoice can be due on signing, on delivery (follows the delivery date) or on a date */
+function oneOff(due, rule) {   // Rod's office kitchen: one payment, upon delivery
+  return { jobCode: 'FM-T-1', deliveryDate: '2026-12-18', invoices: [{ id: 'FM-T-1-inv1', label: 'Invoice 1 · Paid on delivery · 100%', role: 'deposit', dueDate: due, dueRule: rule, amountCents: 251395, status: 'open', payments: [] }] };
+}
+test('moving the delivery date moves the invoice that is due on delivery, and says so', function () {
+  var j = oneOff('2026-12-18', 'delivery'), r = SC.moveDelivery(j, '2027-01-12', { name: 'Linds' }, { reason: 'Supplier shipping date moved', askedName: 'Rod' }, { today: '2026-12-11' });
+  ok(r.ok, (r.errors || []).join(' '));
+  eq([r.job.deliveryDate, r.job.invoices[0].dueDate, r.followed.length], ['2027-01-12', '2027-01-12', 1]);
+  ok(/Delivery Dec 18 → Jan 12/.test(r.log) && /Supplier shipping date moved/.test(r.log), r.log);
+  eq(r.job.scheduleRevisions.length, 1);
+  eq(SC.moveDelivery(j, '2027-01-12', { name: 'L' }, {}, {}).ok, false);
+});
+test('a fixed date and a paid invoice stay put when the delivery date moves', function () {
+  var j = oneOff('2026-12-30', 'date'), r = SC.moveDelivery(j, '2027-01-12', { name: 'L' }, { reason: 'Moved' }, {});
+  eq([r.job.deliveryDate, r.job.invoices[0].dueDate], ['2027-01-12', '2026-12-30']);
+  var p = oneOff('2026-12-18', 'delivery'); p.invoices[0].payments = [{ amountCents: 251395, date: '2026-12-18', method: 'check' }];
+  eq(SC.moveDelivery(p, '2027-01-12', { name: 'L' }, { reason: 'Moved' }, {}).job.invoices[0].dueDate, '2026-12-18');
+});
+test('jobs from before 2.18.0: the first invoice is on signing; one sitting on the delivery date follows it', function () {
+  var j = oneOff('2026-12-11', undefined); eq(SC.ruleOf(j, j.invoices[0], 0), 'signing');
+  var k = { deliveryDate: '2026-12-18', invoices: [{ dueDate: '2026-11-01' }, { dueDate: '2026-12-18' }] };
+  eq([SC.ruleOf(k, k.invoices[1], 1), SC.ruleOf({ deliveryDate: '2026-12-19', invoices: [] }, k.invoices[1], 1)], ['delivery', 'date']);
+});
+test('Adjust schedule: switching an invoice to "on delivery" takes the delivery date', function () {
+  var j = oneOff('2026-12-30', 'date'), d = SC.draftFrom(j); d[0].dueRule = 'delivery';
+  var r = SC.apply(j, d, { name: 'L', access: 'full' }, { askedBy: 'us', askedName: 'L', reason: 'Pay on delivery' }, { today: '2026-12-11' });
+  ok(r.ok, (r.errors || []).join(' '));
+  eq([r.job.invoices[0].dueRule, r.job.invoices[0].dueDate], ['delivery', '2026-12-18']);
+  ok(/now due on delivery/.test(r.log), r.log);
+});
+
 console.log('schedule.test.js\n' + results.join('\n'));
 console.log((results.length - failed) + ' passed, ' + failed + ' failed');
 if (isNode && failed) process.exit(1);

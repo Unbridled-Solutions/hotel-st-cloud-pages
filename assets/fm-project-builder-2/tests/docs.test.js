@@ -124,6 +124,16 @@ test('a bid-priced quote prints quantities and one agreed price, and no cost or 
   eq((html.match(/\$[0-9,]+\.\d\d/g) || []), ['$10,973.11']);
 });
 
+test('elevations options: to follow, customer\'s own and not needed change the clause and the packet', function () {
+  var j = PEN;
+  var fol = D.renderPacket(j, { today: TODAY, elevMode: 'follow', elevations: '', elevationsFlag: 'Elevations to follow. No drawings are included yet.' });
+  has(fol, 'Elevation drawings are not part of this packet and will follow.'); has(fol, '<p class="doc-flag">Elevations to follow.'); hasNot(fol, 'Elevation drawings ship with the Quote.');
+  var cus = D.renderPacket(j, { today: TODAY, elevMode: 'customer', elevations: '' });
+  has(cus, 'Buyer supplied the elevation drawings attached to this Agreement.'); hasNot(cus, 'doc-flag');
+  var non = D.renderPacket(j, { today: TODAY, elevMode: 'none', elevations: '' });
+  has(non, 'No elevation drawings are part of this order.');
+});
+
 console.log('docs.test.js\n' + results.join('\n'));
 console.log((results.length - failed) + ' passed, ' + failed + ' failed');
 if (isNode && failed) process.exit(1);

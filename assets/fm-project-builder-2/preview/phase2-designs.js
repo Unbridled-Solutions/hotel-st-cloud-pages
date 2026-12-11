@@ -73,6 +73,7 @@
   function approvalCard(c, j) {
     if (j.designTemplate || j.stage !== 'quote' || (!j.designFirst && !(j.elevations && (j.elevations.rooms || []).length))) return '';   // design-first: required; any quote with drawings: recommended (HANDOFF §41)
     var esc = c.esc, a = j.designApproval, E = j.elevations || {}, vers = E.versions || [], u = c.ui.da && c.ui.da.job === j.jobCode ? c.ui.da : (c.ui.da = { job: j.jobCode, how: 'inPerson', version: vers.length ? vers[vers.length - 1].n : 0 });
+    if (vers.length && !vers.some(function (v) { return v.n === +u.version; })) u.version = vers[vers.length - 1].n;   // a version saved after the card first showed (2.17.1): pick the newest, so the dropdown and the save agree
     if (a) return '<div class="fmp1-card p2-pad da-card is-done"><span class="fmp1-eyebrow">Design approval</span><p class="p2-ok">✓ The customer approved version ' + a.version + ' (' + esc(ES.APPROVAL_HOW[a.how]).toLowerCase() + (a.note ? ': ' + esc(a.note) : '') + '). Recorded by ' + esc(a.by) + '.</p>' +
       (j.stage === 'quote' ? '<div class="p2-row"><a class="fmp1-btn fmp1-btn--primary" href="#/job/' + encodeURIComponent(j.jobCode) + '/estimate">Next: add the SKUs and price it</a></div>' : '') + '</div>';
     var req = j.designSign && j.designSign.request, out = req && req.status === 'out';

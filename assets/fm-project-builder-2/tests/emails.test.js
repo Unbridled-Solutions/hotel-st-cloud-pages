@@ -67,6 +67,33 @@ test('a template the team types is checked: fill-ins must be ones that email kno
   eq(EM.mailto('a@b.co', { subject: 'Hi & bye', body: 'L1\nL2' }), 'mailto:a%40b.co?subject=Hi%20%26%20bye&body=L1%0AL2');
 });
 
+test('every email signs off with the sender, the shop line and (HTML only) the tagline logo', function () {
+  var v = EM.varsFor(job('delivered', [0]), { sender: 'Linds, Fremont Makers', link: 'https://x.co/s', expires: '2026-12-01', invoices: [], coNumber: 1 });
+  EM.TEMPLATES.forEach(function (t) {
+    var m = EM.compose(t.kind, v, null, { logoUrl: 'https://tools.fremontmakers.com/assets/brand/fm-tagline-juniper.png' });
+    ok(/Warmly,\nLinds\nFremont Makers · 719 Main St, Cañon City, CO$/.test(m.body), t.kind + ' text sign-off: ' + m.body.slice(-90));
+    ok(m.html.indexOf('<img src="https://tools.fremontmakers.com/assets/brand/fm-tagline-juniper.png" width="160" alt="Fremont Makers"') > 0, t.kind + ' html logo');
+    ok(m.html.indexOf('<img') < m.html.lastIndexOf('Fremont Makers · 719 Main St') && m.html.indexOf('Fremont Makers · 719 Main St') === m.html.lastIndexOf('Fremont Makers · 719 Main St'), t.kind + ' shop line sits under the logo, once');
+    ok(m.html.indexOf('719 Main St') > 0 && !/fm-tagline/.test(m.body) && !/fm-tagline/.test(EM.mailto('a@b.co', m)), t.kind + ' logo only in html');
+  });
+  var saved = { 'order-placed': { subject: 'Ordered', body: 'Hi {first}, <b>ordered</b>.\n\nThank you,\n{sender}' } };
+  var m = EM.compose('order-placed', EM.varsFor(job(), {}), saved);
+  ok(/Thank you,\nThe Fremont Makers team\nFremont Makers · 719 Main St/.test(m.body), 'a saved template keeps its own sign-off: ' + m.body);
+  ok(m.html.indexOf('&lt;b&gt;ordered&lt;/b&gt;') > 0, 'typed text is escaped in the html');
+});
+
+test('the email logo is always a full web address, so it shows in the inbox (2.17.1)', function () {
+  var g = globalThis, had = 'FM_CONFIG' in g, cfg = g.FM_CONFIG;
+  try {
+    eq(EM.logoUrl({ logoUrl: 'https://a.co/l.png' }), 'https://a.co/l.png');
+    g.FM_CONFIG = { logoBase: '/assets/fm-project-builder-2-staging/assets/brand/' };
+    ok(/^https?:\/\/[^/]+\/assets\/fm-project-builder-2-staging\/assets\/brand\/fm-tagline-juniper\.png$/.test(EM.logoUrl()) || (typeof location === 'undefined' && EM.logoUrl() === '/assets/fm-project-builder-2-staging/assets/brand/fm-tagline-juniper.png'), 'logoBase made absolute: ' + EM.logoUrl());
+    g.FM_CONFIG = { logoUrl: 'https://tools.fremontmakers.com/x/fm.png', logoBase: '/nope/' };
+    eq(EM.logoUrl(), 'https://tools.fremontmakers.com/x/fm.png');
+    ok(EM.compose('invoice', EM.varsFor(job(), {})).html.indexOf('src="https://tools.fremontmakers.com/x/fm.png"') > 0, 'compose uses it');
+  } finally { if (had) g.FM_CONFIG = cfg; else delete g.FM_CONFIG; }
+});
+
 console.log('emails.test.js\n' + results.join('\n'));
 console.log((results.length - failed) + ' passed, ' + failed + ' failed');
 if (isNode && failed) process.exit(1);

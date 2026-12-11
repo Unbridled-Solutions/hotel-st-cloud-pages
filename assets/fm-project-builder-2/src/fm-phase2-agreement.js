@@ -8,7 +8,7 @@
  * docs/contract-language-review.md; all approved by the owner Oct 30 2026). Legal terms are never reworded silently: change them here, in one place.
  *
  * sections(job, ctx) → [{ key, title, paras: [text] }], plus `law` (the governing-law line).
- * ctx: { stages: [{ name, pct }], totalCents, bid, assembly (true/false), elevations ('none' | 'agreed' | 'preliminary'),
+ * ctx: { stages: [{ name, pct }], totalCents, bid, assembly (true/false), elevations ('none' | 'agreed' | 'preliminary' | 'follow' | 'customer' | 'notneeded'),
  *        changeOrders (true when the packet has signed change orders), fmt (cents → '$1,234.56'), dates: [ISO due dates] }
  */
 (function (root, factory) {
@@ -38,6 +38,7 @@
 
   /* Where the tool's packets differ from the signed ones, and why. All approved by the owner, Oct 30 2026. */
   var CHANGES = [
+    { key: 'elevations', what: 'The elevations clause follows the job\'s elevations option: "Elevation drawings are not part of this packet and will follow…" (to follow), "Buyer supplied the elevation drawings attached to this Agreement…" (customer\'s own) or "No elevation drawings are part of this order." (not needed).', why: 'Elevations are optional (owner, Dec 11): some buyers bring their own, some order without them. Wording for Lindsay to review.' },
     { key: 'parties', what: '"Pricing is by bid." is printed only on bid-priced jobs.', why: 'The old tool printed it on every packet, including itemized ones like Willow Creek.' },
     { key: 'parties', what: 'The list of what makes up the deal adds the elevation drawings (when the packet has them) and change orders both parties sign.', why: 'Packets now include elevations, and signed change orders become part of the contract.' },
     { key: 'payment', what: 'Payment terms are written from the job\'s payment plan, including custom plans with named payments. The deposit is "due on signing".', why: 'Plans are set per job and can be custom (owner, Oct 29); the deposit is due on signing (owner, Oct 27).' },
@@ -72,11 +73,14 @@
   function sections(job, ctx) {
     var signer = job.contacts && job.contacts.signer ? job.contacts.signer : job.customer;
     var deal = ['the Quote', 'the Payment Schedule', 'the invoices in this packet'];
-    if (ctx.elevations && ctx.elevations !== 'none') deal.push('the elevation drawings');
+    if (ctx.elevations === 'agreed' || ctx.elevations === 'preliminary') deal.push('the elevation drawings');
     deal.push('any change orders both parties sign');
     var parties = 'Seller is ' + SELLER + '. Buyer is ' + job.customer + (signer && signer !== job.customer ? ' (' + signer + ')' : '') + '. This Agreement, ' + deal.slice(0, -1).join(', ') + ', and ' + deal[deal.length - 1] +
       ' are the entire deal. Dollars live on the invoices and the Final Job Quote.' + (ctx.bid ? ' Pricing is by bid.' : '');
-    var elev = SIGNED.elevations.replace('Manufacturer elevation views ship with the Quote.', 'Elevation drawings ship with the Quote.') +
+    var ELEV_SENT = { follow: 'Elevation drawings are not part of this packet and will follow. Seller will provide them before the factory order is placed, and Buyer reviews and approves them before ordering.',
+      customer: 'Buyer supplied the elevation drawings attached to this Agreement. Seller attaches them as provided and has not edited them.',
+      notneeded: 'No elevation drawings are part of this order.' };
+    var elev = SIGNED.elevations.replace('Manufacturer elevation views ship with the Quote.', ELEV_SENT[ctx.elevations] || 'Elevation drawings ship with the Quote.') +
       (ctx.elevations === 'preliminary' ? ' The elevations in this packet are preliminary. Final elevations will be provided before the factory order is placed.' : '');
     return [
       { key: 'parties', title: 'Parties and entire agreement', paras: [parties] },

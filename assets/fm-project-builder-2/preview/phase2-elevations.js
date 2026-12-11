@@ -12,6 +12,8 @@
   var KINDS = { base: 'Base cabinet', wall: 'Wall (upper) cabinet', tall: 'Tall cabinet', vanity: 'Vanity', filler: 'Filler', panel: 'End panel', trim: 'Trim (not drawn)' };
   var HEIGHTS = [['ceiling', 'Ceiling'], ['soffit', 'Soffit'], ['toeKick', 'Toe kick'], ['baseHeight', 'Base height'], ['counter', 'Countertop'], ['gapToUppers', 'Counter to uppers']];
 
+  /* styles for the elevations options card (2.18.0), added here so phase2.html stays untouched */
+  try { var st = document.createElement('style'); st.textContent = '.fm-p1 .p2-el-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }\n.fm-p1 .p2-el-mode { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--fmp1-line, #d9d2c3); border-radius: 8px; cursor: pointer; }\n.fm-p1 .p2-el-mode.is-on { border-color: var(--fmp1-primary, #2f4f3e); background: var(--fmp1-soft, #eef2ec); }\n.fm-p1 .p2-el-mode span { display: flex; flex-direction: column; gap: 2px; }\n.fm-p1 .p2-el-cust { margin-top: 12px; display: grid; gap: 8px; }\n.fm-p1 .p2-el-opt { margin: 12px 0; }\n.fm-p1 .p2-el-opt > summary { cursor: pointer; padding: 8px 0; }'; document.head.appendChild(st); } catch (e) {}
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function blankE() { return { rooms: [], sizes: {}, versions: [] }; }
 
@@ -52,6 +54,8 @@
     return coChanges(j).filter(function (co) { return done.indexOf(co.id) < 0 && co.id !== open; });
   }
   function statusText(c, j) {
+    var m0 = modeOf(j); if (m0 === 'follow') return 'To follow · the contract carries a red line'; if (m0 === 'none') return 'Not needed for this order';
+    if (m0 === 'customer') { var ms0 = modeState(j); return ms0.ok ? 'Customer\'s own · ' + ms0.exhibit : 'Customer\'s own · upload them or add a note'; }
     if (j.elevations && j.elevations.sketch && setsFor(c, j).some(function (s) { return s.sketch; })) return 'Sketch · standard sizes, no SKUs yet';
     if (j.stage === 'quote') return frozen(j) ? 'Locked while the contract is out for signature' : 'Draft · part of the quote';
     if (j.stage === 'lost') return 'Quote was lost · read only';
@@ -141,7 +145,56 @@
   function itemName(it, sizes) { return it.appliance ? (it.label || EL.APPLIANCES[it.appliance].label) : EL.parseSku(it.sku, sizes).code; }
 
   /* ---------- render ---------- */
+  /* ---------- elevations option: ours / customer's own / to follow / not needed ---------- */
+  var MODES = [['ours', 'We create them', 'Draw them on this tab; they go into the contract packet.'],
+    ['customer', 'Customer\'s own', 'Upload the drawings the customer brought. They go in as provided; no editing needed.'],
+    ['follow', 'To follow', 'The contract goes out now and the elevations come before ordering. The packet carries a red "Elevations to follow" line.'],
+    ['none', 'Not needed', 'This order doesn\'t need elevations.']];
+  function modeOf(j) { return j.elevMode === 'customer' || j.elevMode === 'follow' || j.elevMode === 'none' ? j.elevMode : 'ours'; }
+  function custDocs(j) { return (j.documents || []).filter(function (d) { return d.category === 'elevation' && !d.removed; }); }
+  function docKey(d) { return d.id || d.file; }
+  function modeCard(c, j) {
+    var esc = c.esc, m = modeOf(j), ed = j.stage === 'quote' && !frozen(j), cu = j.elevCustomer || {}, T = (j.contractTerms || {}).exhibitDocs || {};
+    var opts = MODES.map(function (o) {
+      return '<label class="p2-el-mode' + (m === o[0] ? ' is-on' : '') + '"><input type="radio" name="elmode" data-elmode="' + o[0] + '"' + (m === o[0] ? ' checked' : '') + (ed ? '' : ' disabled') + '> <span><b>' + o[1] + '</b><span class="p2-small fmp1-faint">' + o[2] + '</span></span></label>';
+    }).join('');
+    var more = '';
+    if (m === 'customer') {
+      var docs = custDocs(j);
+      more = '<div class="p2-el-cust"><b class="p2-small">The customer\'s elevations</b>' +
+        (docs.length ? '<ul class="p2-list p2-small">' + docs.map(function (d) {
+          return '<li><span><b>' + esc(d.title || d.file) + '</b> <span class="fmp1-faint">' + esc(d.file) + '</span></span><label class="p2-row"><input type="checkbox" data-elcdoc="' + esc(docKey(d)) + '"' + (T[docKey(d)] ? ' checked' : '') + (ed ? '' : ' disabled') + '> Include in the contract</label></li>'; }).join('') + '</ul>' :
+          '<p class="p2-small fmp1-faint">None uploaded yet.</p>') +
+        (ed ? '<div class="p2-row"><button class="fmp1-btn fmp1-btn--primary" data-elupload>Upload the customer\'s elevations</button><span class="p2-small fmp1-faint">Opens the Documents tab. PDF, photos or CAD files work. Tick the ones to include in the contract here afterward.</span></div>' : '') +
+        '<label class="p2-fld"><span>Note (optional)</span><textarea class="fmp1-input" rows="2" data-elcnote' + (ed ? '' : ' disabled') + ' placeholder="e.g. Drawings from the customer\'s designer, dated Nov 3. Used as provided.">' + esc(cu.note || '') + '</textarea></label>' +
+        '<label class="p2-row p2-small"><input type="checkbox" data-elcsign' + (cu.signoff ? ' checked' : '') + (ed ? '' : ' disabled') + '> <b>Reviewed and accepted as provided</b>' + (cu.signoff ? ' <span class="fmp1-faint">· ' + esc(cu.signoff.by) + ', ' + c.longDate(cu.signoff.on) + '</span>' : '') + '</label></div>';
+    } else if (m === 'follow') more = '<p class="p2-small fmp1-faint">The red line reads: "' + esc(modeText(j)) + '" Switch to "We create them" any time to draw them.</p>';
+    else if (m === 'none') more = '<p class="p2-small fmp1-faint">Nothing about elevations goes in the packet except a line saying none are part of this order.</p>';
+    return '<div class="fmp1-card p2-pad"><span class="fmp1-eyebrow">Elevations for this job</span><p class="p2-small fmp1-muted" style="margin:4px 0 8px">Elevations are optional. Choose how this order handles them; you can change it until the contract goes out.</p><div class="p2-el-modes">' + opts + '</div>' + more + '</div>';
+  }
+  function modeText(j) {
+    var m = modeOf(j);
+    if (m === 'follow') return 'Elevations to follow. No drawings are included yet; final elevations will be provided before ordering.';
+    return '';
+  }
+  /* what the contract Ready card, readiness list and Exhibit A say for the non-drawn options: { mode, ok, text } or null for "ours" */
+  function modeState(j) {
+    var m = modeOf(j); if (m === 'ours') return null;
+    if (m === 'none') return { mode: m, ok: true, text: 'Elevations are not needed for this order.', exhibit: 'not needed' };
+    if (m === 'follow') return { mode: m, ok: true, text: 'Elevations will follow before ordering. The packet carries a red "Elevations to follow" line.', exhibit: 'to follow' };
+    var cu = j.elevCustomer || {}, T = (j.contractTerms || {}).exhibitDocs || {}, docs = custDocs(j), inc = docs.filter(function (d) { return T[docKey(d)]; });
+    var ok = inc.length > 0 || !!cu.signoff || !!(cu.note && String(cu.note).trim());
+    return { mode: m, ok: ok, docs: docs.length, included: inc.length,
+      text: inc.length ? inc.length + ' customer elevation file' + (inc.length === 1 ? '' : 's') + ' go into the contract as provided' + (cu.signoff ? ', accepted by ' + cu.signoff.by : '') + '.' : ok ? 'The customer\'s elevations are noted as provided.' : 'Upload the customer\'s elevations and tick the ones to include, or add a note.',
+      exhibit: inc.length ? inc.length + ' customer file' + (inc.length === 1 ? '' : 's') + ', as provided' : 'noted, none attached' };
+  }
+
   function tab(c, j) {
+    var mc = modeCard(c, j), m = modeOf(j);
+    if (m !== 'ours' && !(j.elevations && (j.elevations.rooms || []).length) && !setsFor(c, j).length) return mc;
+    return mc + (m === 'ours' ? tab0(c, j) : '<details class="p2-el-opt"><summary class="p2-small">Draw elevations anyway (optional)</summary>' + tab0(c, j) + '</details>');
+  }
+  function tab0(c, j) {
     var esc = c.esc, E = j.elevations || blankE(), sets = setsFor(c, j);
     if (!sets.length) return startCard(c, j);
     var S = state(c, j, sets, E), u = S.u, ed = editable(j);
@@ -418,6 +471,7 @@
 
   /* ---------- printable pages (viewer and contract packet) ---------- */
   function docPages(c, j, version) {
+    if (!version && modeOf(j) !== 'ours') return '';
     var E0 = version ? { rooms: version.rooms, sizes: version.sizes || {} } : (j.elevations || blankE()), pages = [], views = [];
     setsFor(c, j).forEach(function (set) {
       var E = readE(E0, set);
@@ -444,7 +498,7 @@
     });
     if (!pages.length) return '';
     return D.renderElevationDocs(j, pages, views, { status: version ? (version.label || 'Version ' + version.n) + ' · saved ' + String(version.at).slice(0, 10) + ' by ' + version.by : statusText(c, j),
-      flag: version ? '' : prelimText(completeness(c, j)) });
+      flag: version ? '' : prelimText(completeness(c, j), j) });
   }
   function coNote(c, j, co) {
     if (!coChanges(j).some(function (q) { return q.id === co.id; })) return '';
@@ -462,14 +516,17 @@
     return { sets: sets.length, any: any, quoted: quoted, missing: missing, complete: !!sets.length && any && missing === 0 };
   }
   /* The flag printed on elevation pages (and the packet summary) when drawings are incomplete; '' when they match the quote. */
-  function prelimText(k) {
+  function prelimText(k, j) {
+    if (j && modeOf(j) !== 'ours') return modeText(j);
     if (!k.sets || k.complete) return '';
     if (!k.any) return 'Elevations to follow. No drawings are included yet; final elevations will be provided before ordering.';
     return 'Preliminary drawings: ' + (k.quoted - k.missing) + ' of ' + k.quoted + ' quoted cabinets shown. Final elevations to follow before ordering.';
   }
   /* Ready card: incomplete drawings block the contract until someone ticks "send without complete elevations" (logged). */
   function contractAck(c, j, out) {
-    var k = completeness(c, j), esc = c.esc; if (!k.sets || j.stage !== 'quote') return '';
+    var ms = modeState(j), esc = c.esc;
+    if (ms && j.stage === 'quote') return '<p class="p2-small ' + (ms.ok ? 'p2-ok' : '') + '" id="ct-elack" tabindex="-1" style="margin:10px 0 0">' + (ms.ok ? '✓ ' : '') + '<b>Elevations:</b> ' + esc(ms.text) + (ms.ok ? '' : ' <a href="#/job/' + encodeURIComponent(j.jobCode) + '/elevations">Elevations tab</a>') + '</p>';
+    var k = completeness(c, j); if (!k.sets || j.stage !== 'quote') return '';
     var link = '<a href="#/job/' + encodeURIComponent(j.jobCode) + '/elevations">Elevations tab</a>';
     if (k.complete) return '<p class="p2-small p2-ok" style="margin:10px 0 0">✓ Elevations match the quote. They go into the contract packet.</p>';
     var ack = j.elevAck, what = !k.any ? 'No elevations are drawn yet.' : k.missing + ' of ' + k.quoted + ' quoted cabinet' + (k.quoted === 1 ? '' : 's') + (k.missing === 1 ? ' isn\'t' : ' aren\'t') + ' on an elevation yet.';
@@ -479,6 +536,8 @@
   }
   /* For the readiness list: null when fine, else a blocker */
   function contractBlocker(c, j) {
+    var ms = modeState(j);
+    if (ms) return ms.ok ? null : { id: 'elevations', step: 'elevations', message: ms.text };
     var k = completeness(c, j); if (!k.sets || k.complete || j.elevAck) return null;
     return { id: 'elevations', step: 'elevations', message: (!k.any ? 'No elevations are drawn yet.' : k.missing + ' quoted cabinet' + (k.missing === 1 ? ' isn\'t' : 's aren\'t') + ' on an elevation yet.') + ' Finish them, or tick "Send without complete elevations".' };
   }
@@ -492,8 +551,10 @@
   }
   function click(c, t) {
     var r = c.route ? c.route() : null;
-    var hash = (location.hash || '').split('/'); if (hash[1] !== 'job' || hash[3] !== 'elevations') return false;
+    var hash = (location.hash || '').split('/'); if (hash[1] !== 'job' || (hash[3] !== 'elevations' && !t.hasAttribute('data-elprint'))) return false;   // the drawings PDF also opens from the Overview
     var j = c.store.job(decodeURIComponent(hash[2] || '')); if (!j) return false;
+    if (hash[3] !== 'elevations') { c.ui.viewer = { title: 'Elevations · ' + j.jobCode + ' · ' + j.customer, html: docPages(c, j), from: '[data-elprint]' }; c.render(); return true; }
+    if (t.hasAttribute('data-elupload') && j.stage === 'quote') { c.ui.up = { job: j.jobCode, category: 'elevation', title: '', note: '' }; location.hash = '#/job/' + encodeURIComponent(j.jobCode) + '/documents'; return true; }
     if (t.hasAttribute('data-elsketch') && editable(j)) {
       save(c, j, 'sketch started with standard sizes (no SKUs yet).', function (E) { E.sketch = { color: 'SBW', by: c.me().name, on: c.TODAY }; }, true);
       c.ui.el = null; c.render(); return true;
@@ -688,6 +749,21 @@
   function change(c, e) {
     var el = e.target, hash = (location.hash || '').split('/'); if (hash[1] !== 'job' || hash[3] !== 'elevations') return false;
     var j = c.store.job(decodeURIComponent(hash[2] || '')); if (!j) return false;
+    var qd = j.stage === 'quote' && !frozen(j), who = c.me().name;
+    if (el.hasAttribute('data-elmode') && qd) {
+      var nm = el.getAttribute('data-elmode'), lab = (MODES.filter(function (o) { return o[0] === nm; })[0] || [])[1] || nm;
+      c.store.update(j.jobCode, function (x) { if (nm === 'ours') delete x.elevMode; else x.elevMode = nm; return x; }, 'Elevations set to "' + lab + '" (' + who + ').', who); c.render(); return true;
+    }
+    if (el.hasAttribute('data-elcdoc') && qd) {
+      var dk = el.getAttribute('data-elcdoc');
+      c.store.update(j.jobCode, function (x) { x.contractTerms = x.contractTerms || { special: [], exhibitDocs: {} }; x.contractTerms.exhibitDocs = x.contractTerms.exhibitDocs || {}; if (el.checked) x.contractTerms.exhibitDocs[dk] = true; else delete x.contractTerms.exhibitDocs[dk]; return x; },
+        (el.checked ? 'Customer elevations "' : 'Took customer elevations "') + dk + (el.checked ? '" added to' : '" out of') + ' the contract (' + who + ').', who); c.render(); return true;
+    }
+    if (el.hasAttribute('data-elcnote') && qd) { c.store.update(j.jobCode, function (x) { x.elevCustomer = x.elevCustomer || {}; x.elevCustomer.note = el.value; return x; }, 'Note on the customer\'s elevations updated (' + who + ').', who); c.render(); return true; }
+    if (el.hasAttribute('data-elcsign') && qd) {
+      c.store.update(j.jobCode, function (x) { x.elevCustomer = x.elevCustomer || {}; if (el.checked) x.elevCustomer.signoff = { by: who, on: c.TODAY }; else delete x.elevCustomer.signoff; return x; },
+        el.checked ? 'Customer\'s elevations reviewed and accepted as provided (' + who + ').' : 'Removed the sign-off on the customer\'s elevations (' + who + ').', who); c.render(); return true;
+    }
     if (el.hasAttribute('data-elskupdf') && el.value && editable(j) && window.P2Flows) {   // SKUs for a job that had none (or a sketch)
       c.ui.el = null; var msg = window.P2Flows.addSkus(c, j, el.value); c.render(); var u0 = c.ui.el; if (u0) u0.msg = msg; else c.ui.elMsg = msg; c.render(); return true;
     }
@@ -926,7 +1002,7 @@
       '<li><span>Saved versions</span><b>' + vers.length + '</b></li><li><span>Customer approval</span>' + appr + '</li></ul></div>';
   }
 
-  window.P2Elev = { hero: hero, tab: tab, index: index, click: click, change: change, input: input, bind: bind, docPages: docPages, contractAck: contractAck, contractBlocker: contractBlocker, prelim: function (c, j) { return prelimText(completeness(c, j)); }, coNote: coNote, setsFor: setsFor };
+  window.P2Elev = { hero: hero, tab: tab, index: index, click: click, change: change, input: input, bind: bind, docPages: docPages, contractAck: contractAck, contractBlocker: contractBlocker, prelim: function (c, j) { return prelimText(completeness(c, j), j); }, modeState: modeState, modeOf: modeOf, coNote: coNote, setsFor: setsFor };
   // this file loads after the app: hook up the drawing and redraw the page that's showing
   var appRoot = document.getElementById('p2');
   if (appRoot && window.P2) { bind(appRoot, window.P2.ctx); window.P2.render(); }

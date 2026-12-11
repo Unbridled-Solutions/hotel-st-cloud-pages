@@ -124,6 +124,7 @@
     if (inv.role === 'deposit') notes.push('The factory order is placed once this invoice is paid in full.');
     if (isCO) notes.push('Billed separately for a change order. The original invoices are unchanged.');
     notes.push('Please make payment to Fremont Makers LLC. Job ' + esc(job.jobCode) + '.');
+    notes.push('Thank you for letting us be part of your home.');   // brand voice (2.17.0): one warm line, facts first
     var title = String(inv.label).split('·')[0].trim() || 'Invoice';
     return sheet(inv.label,
       headCenter('Invoice' + (inv.number ? ' ' + inv.number : ''), title, opts) + (isPaid ? '<div class="doc-stamp" aria-label="Paid">Paid</div>' : '') +
@@ -183,7 +184,7 @@
     var terms = job.contractTerms, out = [];
     if (!terms || terms.exhibitOff) return out;   // only contracts built with the contract builder list Exhibit A
     out.push('the Final Job Quote' + ((job.models || []).length > 1 ? 's' : ''));
-    if (opts.elevations && opts.elevations !== 'none') out.push('the ' + (opts.elevations === 'preliminary' ? 'preliminary ' : '') + 'elevation drawings');
+    if (opts.elevations === 'agreed' || opts.elevations === 'preliminary') out.push('the ' + (opts.elevations === 'preliminary' ? 'preliminary ' : '') + 'elevation drawings');
     (job.documents || []).filter(function (d) { return terms.exhibitDocs && terms.exhibitDocs[d.id || d.file] && !d.removed; }).forEach(function (d) { out.push('Addendum: ' + (d.title || d.file)); });
     return out.length > 1 || (job.documents || []).some(function (d) { return terms.exhibitDocs && terms.exhibitDocs[d.id || d.file]; }) ? out : [];
   }
@@ -242,7 +243,7 @@
   function renderPacket(job, opts) {
     opts = opts || {};
     var live = job.invoices.filter(function (i) { return i.status !== 'void'; });
-    var elev = !opts.elevations ? 'none' : opts.elevationsFlag ? 'preliminary' : 'agreed';
+    var elev = opts.elevMode === 'follow' || opts.elevMode === 'customer' ? opts.elevMode : opts.elevMode === 'none' ? 'notneeded' : !opts.elevations ? 'none' : opts.elevationsFlag ? 'preliminary' : 'agreed';
     var agreement = renderAgreementDoc(job, Object.assign({}, opts, { elevations: elev }));
     var flag = opts.elevationsFlag ? '<p class="doc-flag">' + esc(opts.elevationsFlag) + '</p>' : '';
     return renderBuilderOrderDoc(job, opts) + agreement.replace('<section class="doc-sign">', flag + '<section class="doc-sign">') + renderScheduleDoc(job, opts) +

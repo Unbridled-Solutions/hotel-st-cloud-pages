@@ -12,11 +12,17 @@
      entered on every job (owner, Oct 2026). */
   var DEFAULTS = { markupPct: 35, discountPctOfCost: 12, gaPct: 2, taxPct: 7.9, assemblyRate: '20.50', assemblyHours: '', plan: [50, 50], planNames: ['Deposit', 'At delivery'], planMode: '0', atCost: true };
   var AT_COST = ['PWB18K', 'TU', 'TUK', 'F342'];
-  var PLANS = [{ pct: [50, 50], names: ['Deposit', 'At delivery'] }, { pct: [50, 30, 20], names: ['Deposit', 'Progress', 'Final'] }, { pct: [100], names: ['Paid in full'] }];
-  function presetIndex(plan) { for (var i = 0; i < PLANS.length; i++) if (PLANS[i].pct.join() === (plan || []).join()) return String(i); return 'custom'; }
+  var PLANS = [{ pct: [50, 50], names: ['Deposit', 'At delivery'] }, { pct: [50, 30, 20], names: ['Deposit', 'Progress', 'Final'] }, { pct: [100], names: ['Paid in full'] }, { pct: [100], names: ['Paid on delivery'], rules: ['delivery'] }];
+  /* when each invoice falls due (2.18.0): on signing, on delivery (follows the delivery date) or on a typed-in date */
+  function planRules(p) {
+    var plan = (p && p.plan) || [], r = p && p.planRules;
+    if (r && r.length === plan.length) return r.slice();
+    return plan.map(function (x, i) { return i === 0 ? 'signing' : i === plan.length - 1 ? 'delivery' : 'date'; });
+  }
+  function presetIndex(plan, rules) { for (var q = 0; q < PLANS.length; q++) if (PLANS[q].pct.join() === (plan || []).join() && rules && PLANS[q].rules && PLANS[q].rules.join() === rules.join()) return String(q); for (var i = 0; i < PLANS.length; i++) if (PLANS[i].pct.join() === (plan || []).join()) return String(i); return 'custom'; }
   /* a job's or draft's payment plan as named stages; the invoices and the contract's payment schedule are built from it */
   function planStages(p) {
-    var plan = (p && p.plan) || [], ix = presetIndex(plan), names = (p && p.planNames) || (ix !== 'custom' ? PLANS[+ix].names : []);
+    var plan = (p && p.plan) || [], ix = presetIndex(plan, p && p.planRules), names = (p && p.planNames) || (ix !== 'custom' ? PLANS[+ix].names : []);
     return plan.map(function (pct, i) { return { name: String(names[i] || '').trim() || 'Payment ' + (i + 1), pct: pct }; });
   }
   function invoiceLabel(p, i) {
@@ -165,19 +171,21 @@
     } else d.note = 'New project for ' + cust.name + ': signer, email and site come from their profile.';
     c.ui.draft = d; saveDraft(c);
   }
+  /* What has to be there to create the project, step by step. Owner, Nov 21: only the customer and a project name are needed
+     to start, so an estimate or a design can get going before every detail is known. The signer, their email, the address
+     and the install date are asked for along the way and listed as "before the contract" (laterItems), never blocking. */
   function stepErrors(c, d, i) {
     var e = [];
     if (i === 0) {
       if (!(d.customer === '__new' ? d.newCustomer.trim() : d.customer)) e.push('Choose or add the customer.');
       if (!d.project.trim()) e.push('Add a project name.');
-      if (!d.signer.trim()) e.push('Add who will sign.');
-      if (!K.isEmail(d.email)) e.push('Add the signer\'s email (the signing link goes there).');
+      if (String(d.email || '').trim() && !K.isEmail(d.email)) e.push('"' + d.email.trim() + '" isn\'t an email address. Fix it or leave it blank for now.');
     }
     if (i === 1) {
-      e = e.concat(A.check(d.addr, d.kind === 'single' ? 'Install address' : 'Site address'));
+      if (!A.isBlank(d.addr)) e = e.concat(A.check(d.addr, d.kind === 'single' ? 'Install address' : 'Site address'));   // blank is fine for now; a half-typed one gets checked
       if (d.kind === 'builder') d.models.forEach(function (m, k) { if (!m.name.trim() || !(m.qty >= 1)) e.push('Model ' + (k + 1) + ' needs a name and at least 1 house.'); });
     }
-    if (i === 2 && !d.noSkus) d.models.forEach(function (m) { if (!m.lines.length) e.push((m.name || 'The home') + ' has no cabinets yet. Add the supplier PDF, or choose "No, sketch first".'); });
+    if (i === 2 && !d.noSkus) d.models.forEach(function (m) { if (!m.lines.length) e.push((m.name || 'The home') + ' has no cabinets yet. Add the supplier PDF, or choose "Sketch first".'); });
     if (i === 2 && d.noSkus && d.wantDesign && !d.fromDesign) e.push('Choose the design, or pick Sketch first.');
     if (i === 2 && d.wantOrder && !d.fromOrder) e.push('Choose the previous order, or pick another way to start.');
     if (i === 3 && !d.noSkus) {
@@ -191,9 +199,19 @@
       else if (sum !== 100) e.push('The payment plan adds up to ' + sum + '%, not 100%.');
       if (d.bid && !(toCents(d.bidAmount) > 0)) e.push('Enter the agreed bid price.');
     }
-    if (i === 4) { if (!/^\d{4}-\d{2}-\d{2}$/.test(d.install)) e.push('Set the install / delivery date (an estimate is fine).'); else if (d.install < c.TODAY) e.push('The install date can\'t be in the past.'); }
+    if (i === 4 && d.install) { if (!/^\d{4}-\d{2}-\d{2}$/.test(d.install)) e.push('The install date isn\'t a date.'); else if (d.install < c.TODAY) e.push('The install date can\'t be in the past.'); }
     return e.filter(function (x, k, a) { return a.indexOf(x) === k; });
   }
+  /* Details the contract needs that can wait: [{ key, step, label }]. Shown on the steps and the Review, never blocking. */
+  function laterItems(c, d) {
+    var L = [];
+    if (!String(d.signer || '').trim()) L.push({ key: 'signer', step: 0, label: 'Who signs for the customer' });
+    if (!K.isEmail(d.email)) L.push({ key: 'email', step: 0, label: 'The signer\'s email (the signing link goes there)' });
+    if (A.isBlank(d.addr)) L.push({ key: 'addr', step: 1, label: d.kind === 'single' ? 'The install address' : 'The site address' });
+    if (!d.install) L.push({ key: 'install', step: 4, label: 'The install / delivery date (an estimate is fine)' });
+    return L;
+  }
+  function firstBlocked(c, d) { for (var i = 0; i < 5; i++) { var e = stepErrors(c, d, i); if (e.length) return { step: i, errors: e }; } return null; }
   var NP_STEPS = ['Customer', 'Homes', 'Cabinets', 'Price', 'Review'];
 
   function renderNew(c) {
@@ -201,8 +219,9 @@
     var rail = '<nav class="p2-tabs" aria-label="New project steps">' + NP_STEPS.map(function (s, i) {
       if (i === 3 && d.noSkus) return '<span class="np-skip" title="No SKUs yet, so there\'s nothing to price">4. Price · after the SKUs</span>';
       if (i === 2 && d.noSkus) s = 'Cabinets or design';
-      var done = i < d.step && !stepErrors(c, d, i).length;
-      return '<a href="#/new" data-npstep="' + i + '"' + (i === d.step ? ' aria-current="page"' : '') + '>' + (done ? '✓ ' : (i + 1) + '. ') + s + '</a>';
+      var done = i < d.step && !stepErrors(c, d, i).length, later = i <= d.step && laterItems(c, d).filter(function (x) { return x.step === i; }).length;
+      return '<a href="#/new" data-npstep="' + i + '"' + (i === d.step ? ' aria-current="page"' : '') + '>' + (done ? '✓ ' : (i + 1) + '. ') + s +
+        (later ? ' <span class="np-later" title="Needed before the contract, not to create the project">' + later + ' to add</span>' : '') + '</a>';
     }).join('') + '</nav>';
     var body = [npCustomer, npHomes, npCabinets, npPrice, npReview][d.step](c, d);
     var errs = d.errors && d.errors.length ? '<div class="fmp1-note fmp1-note--alert p2-small" role="alert"><ul class="p2-errs">' + d.errors.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : '';
@@ -211,7 +230,7 @@
     var side = '<div class="fmp1-card p2-pad"><span class="fmp1-eyebrow">Live total</span><span class="p2-bignum">' + (d.noSkus ? 'Not priced yet' : t.ok ? $f(t.total) : '—') + '</span>' +
       '<span class="p2-small fmp1-faint">' + (d.kind === 'single' ? 'One home' : t.homes + ' homes') + (d.bid ? ' · agreed bid' : '') + ' · draft saves as you go</span></div>';
     var note = d.note ? '<div class="fmp1-note fmp1-note--info p2-small p2-between" style="align-items:flex-start"><span>' + esc(d.note) + '</span><button class="p2-linkbtn p2-small" data-npnoteclose aria-label="Close this note">✕</button></div>' : '';
-    return '<div class="p2-np"><div class="p2-between"><div><h1 class="fmp1-h p2-h1">New project</h1><p class="p2-sub">Five steps on one page. Leave any time; the draft is kept.</p></div>' + side + '</div>' + rail + note + errs +
+    return '<div class="p2-np"><div class="p2-between"><div><h1 class="fmp1-h p2-h1">New project</h1><p class="p2-sub">Only the customer and a project name are needed to start. Anything else can wait until the contract; leave any time and the draft is kept.</p></div>' + side + '</div>' + rail + note + errs +
       '<div class="fmp1-card p2-pad">' + body + '</div>' + foot + '</div>';
   }
   function fld(label, attrs, val, type) { return '<label class="p2-fld"><span>' + label + '</span><input class="fmp1-input" ' + attrs + (type ? ' type="' + type + '"' : '') + ' value="' + String(val == null ? '' : val).replace(/"/g, '&quot;') + '"></label>'; }
@@ -221,8 +240,8 @@
       '<label class="p2-fld"><span>Customer</span><select class="fmp1-input" data-np="customer"><option value="">Choose…</option>' +
       customers(c).map(function (n) { return '<option' + (d.customer === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '<option value="__new"' + (d.customer === '__new' ? ' selected' : '') + '>+ New customer</option></select></label>' +
       (d.customer === '__new' ? fld('New customer name', 'data-np="newCustomer"', d.newCustomer) : '') + (d.referredBy ? '<p class="p2-small" style="flex-basis:100%">Referred by ' + esc(d.referredBy.customer) + ' (' + esc(d.referredBy.jobCode) + ')</p>' : '') + tplChips(c, d) +
-      fld('Project name', 'data-np="project"', d.project) + fld('Signer', 'data-np="signer"', d.signer) + fld('Signer email (for e-signature)', 'data-np="email"', d.email, 'email') +
-      '</div><p class="p2-note">The customer holds contact details only. Pricing is set on this job in the Price step.</p>';
+      fld('Project name', 'data-np="project"', d.project) + fld('Signer <span class="np-hint">needed before the contract</span>', 'data-np="signer"', d.signer) + fld('Signer email <span class="np-hint">needed before the contract</span>', 'data-np="email"', d.email, 'email') +
+      '</div><p class="p2-note">Don\'t have the signer yet? Leave it blank and keep going; it\'s listed on the Review and the job\'s Contract tab. Pricing is set on this job in the Price step.</p>';
   }
   function tplChips(c, d) {
     var cust = window.P2Customers && d.customer && d.customer !== '__new' ? window.P2Customers.byName(c, d.customer) : null;
@@ -238,7 +257,8 @@
     }).join('') + '</div><button class="fmp1-btn" data-npaddmodel>Add a model</button>' : '';
     return '<h2 class="fmp1-h" style="font-size:20px">How many homes?</h2><div class="p2-chips" role="group" aria-label="Kind">' +
       '<button class="fmp1-btn" data-npkind="single" aria-pressed="' + (d.kind === 'single') + '">One home</button><button class="fmp1-btn" data-npkind="builder" aria-pressed="' + (d.kind === 'builder') + '">Builder order (several models)</button></div>' +
-      A.fieldsHTML(function (f) { return 'data-npaddr="' + f + '"'; }, d.addr, { legend: d.kind === 'single' ? 'Install address' : 'Site address' }) + models +
+      A.fieldsHTML(function (f) { return 'data-npaddr="' + f + '"'; }, d.addr, { legend: d.kind === 'single' ? 'Install address' : 'Site address' }) +
+      (A.isBlank(d.addr) ? '<p class="p2-small fmp1-faint">No address yet? Leave it blank for now; the contract needs it, the estimate doesn\'t.</p>' : '') + models +
       (d.kind === 'builder' ? '<p class="p2-note">Houses of the same model share one cabinet list, so each model needs one supplier PDF, not one per house.</p>' : '');
   }
   function npCabinets(c, d) {
@@ -272,8 +292,27 @@
         '<div class="p2-np-pick"><label class="fmp1-btn p2-filebtn">Upload the supplier PDF<input type="file" accept=".pdf,.csv,.txt" data-npfile="' + i + '"></label><label class="p2-fld"><span>Or a supplier PDF on file</span><select class="fmp1-input" data-nppdf="' + i + '"><option value="">Choose a PDF…</option>' + opts(m.pdf) + '</select></label>' +
         (m.reading ? '<span class="p2-small" role="status">' + esc(m.reading) + '</span>' : '') +
         (m.lines.length ? '<label class="p2-fld"><span>Add from another PDF <span class="fmp1-faint">(same SKUs add up)</span></span><select class="fmp1-input" data-npaddpdf="' + i + '"><option value="">Choose a PDF…</option>' + opts('') + '</select></label>' : '') + '</div>' +
-        preview + '</section>';
+        pendingReview(c, m, i) + preview + '</section>';
     }).join('') + '<p class="p2-small fmp1-faint">Sample orders stand in for the supplier PDFs in this preview.</p>';
+  }
+  /* 2.17.4: what the reader found in the PDF, shown for review before anything is added to the project */
+  function pendingReview(c, m, i) {
+    var p = m.pending; if (!p) return '';
+    var esc = c.esc, $f = c.money;
+    var n = p.lines.length, units = p.lines.reduce(function (t, l) { return t + (+l.qty || 0); }, 0);
+    var verdict = p.matches === true ? '<div class="fmp1-note fmp1-note--good p2-small" role="status"><span>The lines add up to the PDF\'s subtotal (' + $f(p.readCents) + '). Check the prices, then add them.</span></div>'
+      : p.matches === false ? '<div class="fmp1-note fmp1-note--alert p2-small" role="alert"><span>The lines read add up to ' + $f(p.readCents) + ' but the PDF\'s subtotal is ' + $f(p.pdfSubtotalCents) + '. A line may be missing or misread; compare with the PDF before adding.</span></div>'
+      : '<div class="fmp1-note fmp1-note--info p2-small"><span>This PDF shows no subtotal to check against. Compare the lines with the PDF.</span></div>';
+    var probs = p.problems.filter(function (x) { return !/add up to/.test(x); }).map(function (x) { return '<div class="fmp1-note fmp1-note--alert p2-small"><span>' + esc(x) + '</span></div>'; }).join('');
+    return '<div class="p2-np-review" style="display:flex;flex-direction:column;gap:8px;padding:12px;border:2px solid var(--fmp1-accent);border-radius:10px;background:var(--fmp1-surface);margin:8px 0" role="group" aria-label="Review the SKUs read from ' + esc(p.name) + '">' +
+      '<div class="p2-between"><b>Read from ' + esc(p.name) + '</b><span class="p2-small fmp1-faint">' + (p.orderNumber ? 'No. ' + esc(p.orderNumber) : '') + (p.orderDate ? ' · ' + esc(p.orderDate) : '') + (p.how === 'ocr' ? ' · read from a picture, check closely' : '') + '</span></div>' +
+      '<p class="p2-small fmp1-muted">Nothing is in the project yet. Cost is what Wholesale Cabinets charges (the price you pay, not the list price). Markup and tax come next.</p>' + verdict + probs +
+      (n ? '<div class="p2-np-scroll"><table class="fmp1-table p2-np-lines"><thead><tr><th>SKU</th><th>Description</th><th class="r">Qty</th><th class="r">Unit cost</th><th class="r">Line cost</th><th></th></tr></thead><tbody>' +
+        p.lines.map(function (l, li) { return '<tr><td class="fmp1-code">' + esc(l.sku) + '</td><td>' + esc(l.desc || '') + '</td><td class="r">' + l.qty + '</td><td class="r">' + $f(l.unitCostCents) + '</td><td class="r">' + $f(l.unitCostCents * l.qty) + '</td><td><button class="fmp1-btn fmp1-btn--quiet" data-nppdrop="' + i + ':' + li + '" aria-label="Leave out ' + esc(l.sku) + '">Leave out</button></td></tr>'; }).join('') +
+        '<tr><td colspan="2"><b>' + n + ' line' + (n === 1 ? '' : 's') + ' · ' + units + ' item' + (units === 1 ? '' : 's') + '</b></td><td></td><td></td><td class="r"><b>' + $f(p.readCents - p.fees.reduce(function (t, f) { return t + f.amountCents; }, 0)) + '</b></td><td></td></tr></tbody></table></div>' : '<p class="p2-small">No lines with a price were found in this PDF.</p>') +
+      (p.skipped ? '<p class="p2-small fmp1-faint">' + p.skipped + ' line' + (p.skipped === 1 ? '' : 's') + ' without a cost left out.</p>' : '') +
+      (p.fees.length ? '<p class="p2-small fmp1-faint">' + p.fees.map(function (f) { return esc(f.label) + ' ' + $f(f.amountCents); }).join(', ') + ' not added (add freight later on the Estimate).</p>' : '') +
+      '<div class="p2-row" style="gap:8px;margin-top:8px"><button class="fmp1-btn fmp1-btn--primary" data-npconfirm="' + i + '"' + (n ? '' : ' disabled') + '>Add ' + (n === 1 ? 'this line' : 'these ' + n + ' lines') + ' to the project</button><button class="fmp1-btn fmp1-btn--quiet" data-npcancel="' + i + '">Not these, start over</button></div></div>';
   }
   /* A past order's cabinets: on the job, or (Penrose, Willow Creek) in the order files the preview was built from */
   function orderLines(j) {
@@ -293,7 +332,7 @@
       '<span class="p2-small fmp1-faint">' + (homes > 1 ? homes + ' homes · ' + $f(asmCents(d) * homes) + ' in all. ' : '') + 'Both change by project; enter 0 hours if there\'s no assembly.</span></section>';
     var stages = planStages(p), sum = Math.round(p.plan.reduce(function (t, x) { return t + (+x || 0); }, 0) * 100) / 100;
     var plan = '<section class="p2-np-box"><b>Payment plan</b><label class="p2-fld"><span>Plan</span><select class="fmp1-input" data-npplan>' +
-      PLANS.map(function (pl, i) { return '<option value="' + i + '"' + (p.planMode === String(i) ? ' selected' : '') + '>' + pl.pct.join(' / ') + ' · ' + pl.names.join(', ') + '</option>'; }).join('') +
+      PLANS.map(function (pl, i) { return '<option value="' + i + '"' + (p.planMode === String(i) ? ' selected' : '') + '>' + pl.pct.join(' / ') + ' · ' + pl.names.join(', ') + (pl.rules ? ' (due on delivery)' : '') + '</option>'; }).join('') +
       '<option value="custom"' + (p.planMode === 'custom' ? ' selected' : '') + '>+ Custom payment plan…</option></select></label>' +
       (p.planMode === 'custom' ? '<ol class="p2-np-plan">' + stages.map(function (st, i) {
           return '<li><input class="fmp1-input" aria-label="Name of payment ' + (i + 1) + '" data-npplanname="' + i + '" value="' + esc(p.planNames[i] || '') + '" placeholder="Payment ' + (i + 1) + '">' +
@@ -324,24 +363,43 @@
       (d.bid ? fld('Agreed bid price ($)', 'data-np="bidAmount" inputmode="decimal"', d.bidAmount) + '<p class="p2-note">The customer gets a lump-sum page: cabinets and quantities, no prices, one agreed price. Itemized: ' + c.money(t.itemized) + (toCents(d.bidAmount) > 0 ? ' · bid is ' + c.money(Math.abs(toCents(d.bidAmount) - t.itemized)) + (toCents(d.bidAmount) >= t.itemized ? ' above' : ' below') : '') + '.</p>' : '') + tables +
       '<p class="p2-note">Changing the job\'s markup or the at-cost box updates every line you haven\'t edited by hand. Tab moves line to line; type to replace the markup.</p>';
   }
+  /* Three answers on the Review: can it be created, can the estimate go out, what the contract still needs (fill it in here) */
+  function npReady(c, d) {
+    var esc = c.esc, t = orderTotals(d), blocked = firstBlocked(c, d), L = laterItems(c, d);
+    var create = blocked ? '<div class="np-ready-col np-ready--stop"><b>Before you create</b><span>' + esc(blocked.errors[0]) + '</span><button class="p2-linkbtn p2-small" data-npstep="' + blocked.step + '">Go to ' + NP_STEPS[blocked.step] + '</button></div>'
+      : '<div class="np-ready-col np-ready--ok"><b>✓ Ready to create</b><span>' + esc(d.customer === '__new' ? d.newCustomer : d.customer) + ' · ' + esc(d.project) + '</span></div>';
+    var est = d.noSkus ? '<div class="np-ready-col"><b>Estimate</b><span>' + (d.fromDesign ? 'Starts from the design.' : 'Sketch first.') + ' Add the SKUs and price it on the Estimate tab once the design is approved.</span></div>'
+      : '<div class="np-ready-col np-ready--ok"><b>✓ Estimate</b><span>' + (t.ok ? 'Priced at ' + c.money(t.total) + '. It can go to the customer as soon as the project is created.' : 'Priced on the Price step.') + '</span></div>';
+    function inline(x) {
+      if (x.key === 'signer') return fld('Signer', 'data-np="signer"', d.signer);
+      if (x.key === 'email') return fld('Signer email', 'data-np="email"', d.email, 'email');
+      if (x.key === 'install') return '<p class="p2-small">' + esc(x.label) + ': set it below.</p>';
+      return '<p class="p2-small">' + esc(x.label) + ' <button class="p2-linkbtn" data-npstep="' + x.step + '">Add it</button></p>';
+    }
+    var contract = L.length ? '<div class="np-ready-col np-ready--later"><b>Before the contract</b><span>Not needed to create. Fill in what you have; the rest waits on the job\'s Contract tab.</span>' + L.map(inline).join('') + '</div>'
+      : '<div class="np-ready-col np-ready--ok"><b>✓ Contract details</b><span>Signer, email, address and install date are all in.</span></div>';
+    return '<div class="np-ready" aria-label="What this project has">' + create + est + contract + '</div>';
+  }
   function npReview(c, d) {
     var esc = c.esc, $f = c.money, t = orderTotals(d), plan = d.pricing.plan;
-    var amts = t.ok ? K.invoiceAmounts(t.total, plan) : [], dues = K.defaultDueDates(c.TODAY, d.install, plan);
-    if (d.noSkus) return '<h2 class="fmp1-h" style="font-size:20px">Review and create</h2><div class="p2-grid"><ul class="p2-list">' +
+    var amts = t.ok ? K.invoiceAmounts(t.total, plan) : [], rl = planRules(d.pricing), dues = K.defaultDueDates(c.TODAY, d.install, plan, rl);
+    function who() { return d.signer || d.email ? esc(d.signer || '—') + (d.email ? ' · ' + esc(d.email) : '') : '<span class="fmp1-faint">Later</span>'; }
+    function where() { return d.address || !A.isBlank(d.addr) ? esc(A.format(d.addr) || d.address) : '<span class="fmp1-faint">Later</span>'; }
+    if (d.noSkus) return '<h2 class="fmp1-h" style="font-size:20px">Review and create</h2>' + npReady(c, d) + '<div class="p2-grid"><ul class="p2-list">' +
       '<li><span>Customer</span><b>' + esc(d.customer === '__new' ? d.newCustomer : d.customer) + '</b></li><li><span>Project</span><b>' + esc(d.project) + '</b></li>' +
-      '<li><span>Signer</span><b>' + esc(d.signer) + ' · ' + esc(d.email) + '</b></li><li><span>Homes</span><b>' + t.homes + '</b></li><li><span>Address</span><b>' + esc(d.address) + '</b></li>' +
+      '<li><span>Signer</span><b>' + who() + '</b></li><li><span>Homes</span><b>' + t.homes + '</b></li><li><span>Address</span><b>' + where() + '</b></li>' +
       '<li><span>Start</span><b>' + (d.fromDesign ? 'From the design ' + esc(d.fromDesignName || d.fromDesign) : 'Sketch first') + '</b></li><li><span>Price</span><b>Not priced yet</b></li></ul>' +
-      '<div class="p2-form" style="flex-direction:column;align-items:stretch">' + fld('Install / delivery date (estimate)', 'data-np="install" min="' + c.TODAY + '"', d.install, 'date') +
+      '<div class="p2-form" style="flex-direction:column;align-items:stretch">' + fld('Install / delivery date <span class="np-hint">an estimate is fine; needed before the contract</span>', 'data-np="install" min="' + c.TODAY + '"', d.install, 'date') +
       '<p class="p2-small">Next: draw or check the elevations, get the customer\'s approval on the design, then add the SKUs and price it on the Estimate tab. The payment plan and pricing come with the estimate.</p></div></div>' +
       '<p class="p2-note">Creating saves the project as a Quote, gives it a job code, and logs who created it.</p>';
-    return '<h2 class="fmp1-h" style="font-size:20px">Review and create</h2><div class="p2-grid"><ul class="p2-list">' +
+    return '<h2 class="fmp1-h" style="font-size:20px">Review and create</h2>' + npReady(c, d) + '<div class="p2-grid"><ul class="p2-list">' +
       '<li><span>Customer</span><b>' + esc(d.customer === '__new' ? d.newCustomer : d.customer) + '</b></li><li><span>Project</span><b>' + esc(d.project) + '</b></li>' +
-      '<li><span>Signer</span><b>' + esc(d.signer) + ' · ' + esc(d.email) + '</b></li><li><span>Homes</span><b>' + t.homes + '</b></li><li><span>Address</span><b>' + esc(d.address) + '</b></li>' +
+      '<li><span>Signer</span><b>' + who() + '</b></li><li><span>Homes</span><b>' + t.homes + '</b></li><li><span>Address</span><b>' + where() + '</b></li>' +
       '<li><span>Assembly</span><b>' + (asmHours(d) ? asmHours(d) + ' h × ' + $f(asmRate(d)) + ' = ' + $f(asmCents(d)) + ' per home' : 'None') + '</b></li>' +
       '<li><span>Total</span><b>' + (d.noSkus ? 'Not priced yet (no SKUs; sketch first)' : $f(t.total) + (d.bid ? ' (agreed bid)' : '')) + '</b></li></ul>' +
-      '<div class="p2-form" style="flex-direction:column;align-items:stretch">' + fld('Install / delivery date (estimate)', 'data-np="install" min="' + c.TODAY + '"', d.install, 'date') +
+      '<div class="p2-form" style="flex-direction:column;align-items:stretch">' + fld('Install / delivery date <span class="np-hint">an estimate is fine; needed before the contract</span>', 'data-np="install" min="' + c.TODAY + '"', d.install, 'date') +
       '<table class="fmp1-table"><thead><tr><th>Invoice</th><th>Due</th><th class="r">Amount</th></tr></thead><tbody>' + plan.map(function (p, i) {
-        return '<tr><td>' + esc(invoiceLabel(d.pricing, i)) + '</td><td>' + (i === 0 ? 'On signing' : c.longDate(dues[i])) + '</td><td class="r">' + (amts[i] != null ? $f(amts[i]) : '—') + '</td></tr>'; }).join('') + '</tbody></table></div></div>' +
+        return '<tr><td>' + esc(invoiceLabel(d.pricing, i)) + '</td><td>' + (rl[i] === 'signing' ? 'On signing' : rl[i] === 'delivery' ? (d.install ? 'On delivery · ' + c.longDate(d.install) : 'On delivery (date set with the install date)') : d.install && dues[i] ? c.longDate(dues[i]) : 'Set with the install date') + '</td><td class="r">' + (amts[i] != null ? $f(amts[i]) : '—') + '</td></tr>'; }).join('') + '</tbody></table></div></div>' +
       '<p class="p2-note">Creating saves the project as a Quote, gives it a job code, and logs who created it. The contract is sent from the job\'s Contract tab.</p>';
   }
   function nextCode(c) {
@@ -350,17 +408,17 @@
     return 'FM-' + yymm + '-' + ('00' + (max ? max + 1 : 101)).slice(-3);
   }
   function createJob(c, d) {
-    var t = orderTotals(d), code = nextCode(c), plan = d.pricing.plan, amts = K.invoiceAmounts(t.total, plan), dues = K.defaultDueDates(c.TODAY, d.install, plan);
+    var t = orderTotals(d), code = nextCode(c), plan = d.pricing.plan, amts = K.invoiceAmounts(t.total, plan), rules = planRules(d.pricing), dues = K.defaultDueDates(c.TODAY, d.install, plan, rules).map(function (x) { return x || c.TODAY; });
     var cust = d.customer === '__new' ? d.newCustomer.trim() : d.customer;
     var houses = [];
     if (d.kind === 'builder') d.models.forEach(function (m) { var p = priceModel(d, m); for (var k = 1; k <= m.qty; k++) houses.push({ jobCode: code + '-' + (houses.length + 1), name: m.name + ' ' + k, model: m.name, color: COLORS[suffix((m.lines[0] || {}).sku)] || '', lines: m.lines.length, totalCents: p.summary.totalCents, address: A.format(d.addr) }); });
     var job = { id: code, jobCode: code, customer: cust, projectName: d.project.trim(), kind: d.kind === 'builder' ? 'builder_order' : 'single',
       quoteDate: c.TODAY, deliveryDate: d.install, originalContractCents: t.total, houses: houses, history: [], changeOrders: [],
       contacts: { signer: d.signer.trim(), buyerEmail: d.email.trim() }, source: { system: 'phase2' }, stage: 'quote', installAddress: A.format(d.addr), installAddr: JSON.parse(JSON.stringify(d.addr)),
-      invoices: plan.map(function (p, i) { return { id: code + '-inv' + (i + 1), label: invoiceLabel(d.pricing, i), role: i === 0 ? 'deposit' : 'progress', changeOrderId: null, dueDate: dues[i], amountCents: amts[i], status: 'open', payments: [] }; }),
+      invoices: plan.map(function (p, i) { return { id: code + '-inv' + (i + 1), label: invoiceLabel(d.pricing, i), role: i === 0 ? 'deposit' : 'progress', changeOrderId: null, dueDate: dues[i], dueRule: rules[i], amountCents: amts[i], status: 'open', payments: [] }; }),
       taxCents: t.tax, costCents: t.cost, absorbedCents: 0, documents: [], fmSigner: null, esign: { state: 'none' }, contractedOn: null, referredBy: d.referredBy || null,
       pricing: { markupPct: d.pricing.markupPct, discountPctOfCost: d.pricing.discountPctOfCost, gaPct: d.pricing.gaPct, taxPct: d.pricing.taxPct, assemblyCents: asmCents(d), assemblyHours: asmHours(d), assemblyRateCents: asmRate(d),
-        plan: plan.slice(), planNames: planStages(d.pricing).map(function (x) { return x.name; }), planMode: d.pricing.planMode === 'custom' ? 'custom' : 'preset', copiedFrom: d.copiedFrom || null },
+        plan: plan.slice(), planNames: planStages(d.pricing).map(function (x) { return x.name; }), planMode: d.pricing.planMode === 'custom' ? 'custom' : 'preset', planRules: rules, copiedFrom: d.copiedFrom || null },
       models: d.models.map(function (m) { return { name: d.kind === 'single' ? d.project.trim() : m.name.trim(), qty: d.kind === 'single' ? 1 : m.qty, lines: JSON.parse(JSON.stringify(m.lines)) }; }),
       bid: d.bid ? { bidCents: toCents(d.bidAmount), itemizedCents: t.itemized } : null };
     job.charges = jobCharges(job);
@@ -625,7 +683,7 @@
     var credits = CO.creditsOf(co).filter(function (cr) { return cr.on || cr.by; }).map(function (cr) { return '<span class="p2-small fmp1-faint">' + (cr.from === 'freight' ? 'Freight carrier' : 'Supplier') + (cr.none ? ' won\'t credit the ' : ' credited ' + $f(cr.amountCents) + ' for the ') + (cr.for === 'returned' ? 'returned cabinets' : 'damage claim') + (cr.on ? ', ' + c.longDate(cr.on) : '') + (cr.reference ? ' (' + esc(cr.reference) + ')' : '') + '</span>'; }).join('');
     var acts = [];
     if (co.status === 'pending approval') acts.push(full ? '<button class="fmp1-btn fmp1-btn--primary" data-coapprove="' + esc(co.id) + '">Approve courtesy</button>' : '<span class="p2-small fmp1-faint">Waiting for someone with full access to approve.</span>');
-    if (co.status !== 'withdrawn') if (co.status !== 'sent') acts.push('<button class="fmp1-btn' + (acts.length ? ' fmp1-btn--quiet' : '') + '" data-codoc="' + esc(co.id) + '">Open the change order' + (co.amountCents > 0 ? ' invoice' : '') + '</button>');
+    if (co.status !== 'withdrawn' && co.kind !== 'outside') if (co.status !== 'sent') acts.push('<button class="fmp1-btn' + (acts.length ? ' fmp1-btn--quiet' : '') + '" data-codoc="' + esc(co.id) + '">Open the change order' + (co.amountCents > 0 ? ' invoice' : '') + '</button>');
     if (co.status !== 'withdrawn' && ((co.removed || []).length || (co.replaced || []).length)) acts.push('<button class="fmp1-btn fmp1-btn--quiet" data-cocredit="' + esc(co.id) + '">Record a credit</button>');
     if (co.status !== 'withdrawn') acts.push('<label class="fmp1-btn fmp1-btn--quiet p2-filebtn">Attach a file<input type="file" data-upload data-upco="' + co.number + '" accept="' + window.FMFiles.accept() + '"></label>');
     if (co.status === 'sent' || co.status === 'pending approval') acts.push('<button class="fmp1-btn fmp1-btn--quiet" data-cowd="' + esc(co.id) + '">Withdraw</button>');
@@ -642,24 +700,25 @@
     if (ui.coWd && ui.coWd.id === co.id) form = '<div class="p2-form" data-coform>' + fld('Why it\'s withdrawn', 'data-cowdr data-autofocus', ui.coWd.reason) + '<button class="fmp1-btn fmp1-btn--primary" data-cowdsave>Withdraw</button><button class="fmp1-btn fmp1-btn--quiet" data-cowdcancel>Cancel</button>' +
       (ui.coWd.error ? '<span class="p2-small" role="alert" style="color:var(--fmp1-alert-ink);flex-basis:100%">' + esc(ui.coWd.error) + '</span>' : '') + '</div>';
     var docs = c.docRows(j, { packet: false, changeOrder: co.number });
-    return '<li style="flex-direction:column;align-items:stretch"' + (co.status === 'withdrawn' ? ' class="p2-co-wd"' : '') + '><div class="p2-between"><b>Change order ' + co.number + (co.kind === 'courtesy' ? ' · courtesy' : co.kind === 'notice' ? ' · no change to the contract' : co.amountCents < 0 ? ' · credit' : '') + '</b><span class="p2-row"><span class="fmp1-pill ' + (CO_TONE[co.status] || '') + '">' + esc(co.status) + '</span><b>' + $f(co.amountCents || 0) + '</b></span></div>' +
+    return '<li style="flex-direction:column;align-items:stretch"' + (co.status === 'withdrawn' ? ' class="p2-co-wd"' : '') + '><div class="p2-between"><b>Change order ' + co.number + (co.kind === 'courtesy' ? ' · courtesy' : co.kind === 'notice' ? ' · no change to the contract' : co.kind === 'outside' ? ' · signed outside the tool' + (co.amountCents < 0 ? ' · credit' : '') : co.amountCents < 0 ? ' · credit' : '') + '</b><span class="p2-row"><span class="fmp1-pill ' + (CO_TONE[co.status] || '') + '">' + esc(co.status) + '</span><b>' + $f(co.amountCents || 0) + '</b></span></div>' +
       '<span class="p2-small fmp1-muted">' + c.longDate(co.date) + ' · ' + esc(co.reason || '') + (co.note ? ': ' + esc(co.note) : '') + (appliesTo(j, co) ? ' · <b>' + esc(appliesTo(j, co)) + '</b>' : '') + '</span>' + (moves ? (moves.split(' · ').length > 4 ? '<details class="p2-small co-moves"><summary>' + moves.split(' · ').length + ' changes to the order</summary>' + moves + '</details>' : '<span class="p2-small">' + moves + '</span>') : '') +
       (co.newDeliveryDate ? '<span class="p2-small">New delivery date ' + c.longDate(co.newDeliveryDate) + (co.status === 'sent' || co.status === 'pending approval' ? ' (applies once it goes through)' : '') + '</span>' : '') +
       (own ? '<span class="p2-small fmp1-faint">Priced with ' + own + (co.differsFromJob && co.differsFromJob.length || co.source ? ' (its own settings)' : '') + (co.priced && co.priced.printed ? '. Numbers as printed on the executed PDF.' : '') + '</span>' : '') +
       (window.P2Elev && window.P2Elev.coNote ? window.P2Elev.coNote(c, j, co) : '') + absorbed + credits +
       (co.withdrawn ? '<span class="p2-small fmp1-faint">Withdrawn by ' + esc(co.withdrawn.by) + (co.withdrawn.on ? ' on ' + c.longDate(co.withdrawn.on) : '') + ': ' + esc(co.withdrawn.reason) + '</span>' : '') +
-      (co.status === 'sent' && window.P2Sign ? window.P2Sign.coBlock(c, j, co) : '') +
+      (co.status === 'sent' && co.kind !== 'outside' && window.P2Sign ? window.P2Sign.coBlock(c, j, co) : '') +
+      (co.kind === 'outside' && co.outside ? '<span class="p2-small fmp1-faint">Signed ' + c.longDate(co.outside.signedOn) + ' (' + esc(window.FMSign && window.FMSign.OUTSIDE[co.outside.method] ? window.FMSign.OUTSIDE[co.outside.method].label : co.outside.method) + '); added by ' + esc(co.outside.enteredBy || '') + '. The amount is as signed; the signed copy is below.</span>' : '') +
       docs + (acts.length ? '<span class="p2-row p2-wrap">' + acts.join('') + '</span>' : '') + form + '</li>';
   }
 
   function renderChanges(c, j) {
-    var f = c.ui.co && c.ui.co.job === j.jobCode ? c.ui.co : null, cos = j.changeOrders || [];
+    var f = c.ui.co && c.ui.co.job === j.jobCode ? c.ui.co : null, nf = !f && c.ui.sgNew && c.ui.sgNew.job === j.jobCode && window.P2Sign ? c.ui.sgNew : null, cos = j.changeOrders || [];
     var canStart = j.stage !== 'quote' && j.stage !== 'lost';
     var head = '<div class="fmp1-card p2-pad"><div class="p2-between"><span class="fmp1-eyebrow">Change orders · ' + cos.length + '</span>' +
-      (f ? '' : canStart ? '<button class="fmp1-btn fmp1-btn--primary" data-costart>New change order</button>' : '<span class="p2-small fmp1-faint">Change orders apply to signed jobs. Edit the quote instead.</span>') + '</div>' +
+      (f || nf ? '' : canStart ? '<span class="p2-row p2-wrap"><button class="fmp1-btn fmp1-btn--primary" data-costart>New change order</button><button class="fmp1-btn" data-sgnew>Add a signed change order</button></span>' : '<span class="p2-small fmp1-faint">Change orders apply to signed jobs. Edit the quote instead.</span>') + '</div>' +
       (c.ui.up && c.ui.up.job === j.jobCode && c.ui.up.co != null && (c.ui.up.msg || c.ui.up.err) ? (c.ui.up.err ? '<div class="fmp1-note fmp1-note--alert p2-small" role="alert"><span>' + c.esc(c.ui.up.err.join(' ')) + '</span></div>' : '<div class="fmp1-note fmp1-note--good p2-small" role="status">✓ ' + c.esc(c.ui.up.msg) + '</div>') : '') +
       (cos.length ? '<ul class="p2-list">' + cos.slice().reverse().map(function (co) { return coCard(c, j, co); }).join('') + '</ul>' : '<p class="p2-empty">No change orders on this job. Anything that changes after the contract is signed (more cabinets, a swap, a return, a backorder, damage) goes here.</p>') + '</div>';
-    return (f ? coFlow(c, j, f) : '') + head;   // the new change order opens at the top, above the ones already on the job
+    return (f ? coFlow(c, j, f) : nf ? window.P2Sign.newCoForm(c, j) : '') + head;   // the new change order opens at the top, above the ones already on the job
   }
 
   function coFlow(c, j, f) {
@@ -804,7 +863,11 @@
   /* What goes through when a change order is approved, signed or recorded: the delivery date and the shop's absorbed total. */
   function goThrough(x, co) {
     x.absorbedCents = CO.absorbedOnJob(x.changeOrders);
-    if (co.newDeliveryDate) x.deliveryDate = co.newDeliveryDate;
+    if (co.newDeliveryDate) {
+      var SCH = window.FMSchedule, follow = SCH ? SCH.contractInvoices(x).map(function (i, n) { return SCH.ruleOf(x, i, n) === 'delivery' && FM.invoicePaidCents(i) <= 0; }) : [];   // decided before the date moves
+      x.deliveryDate = co.newDeliveryDate;
+      if (SCH) SCH.contractInvoices(x).forEach(function (i, n) { if (follow[n]) { i.dueRule = 'delivery'; i.dueDate = co.newDeliveryDate; } });   // invoices due on delivery move with it
+    }
   }
   function saveCO(c, j, f) {
     var d = coDiff(f), n = (j.changeOrders || []).length + 1, id = j.jobCode + '-co' + n, who = c.me().name, nd = f.newDate || null;
@@ -842,7 +905,8 @@
     return { status: 'proposed', customer: j.customer, signer: j.contacts && j.contacts.signer, buyerEmail: j.contacts && j.contacts.buyerEmail, project: j.projectName,
       installAddress: j.installAddress, installDate: j.deliveryDate, totalCents: s.currentCents, lineCount: (j.models || []).reduce(function (t, m) { return t + m.lines.length; }, 0),
       paymentPlan: (j.pricing && j.pricing.plan) || [],
-      dueDates: j.invoices.filter(function (i) { return !i.changeOrderId; }).map(function (i) { return i.dueDate; }), quoteProblems: 0, fmSigner: j.fmSigner };
+      dueDates: j.invoices.filter(function (i) { return !i.changeOrderId; }).map(function (i) { return i.dueDate; }),
+      dueRules: window.FMSchedule ? window.FMSchedule.contractInvoices(j).map(function (i, n) { return window.FMSchedule.ruleOf(j, i, n); }) : [], quoteProblems: 0, fmSigner: j.fmSigner };
   }
   /* The contract rules (FMContract) plus the elevations check, which lives in the preview's elevations module */
   function readyCheck(c, j) {
@@ -854,7 +918,7 @@
       if (window.FMEstimate.needsDesignApproval(j)) { r.blockers.push({ id: 'design', step: 'design', message: 'The customer hasn\'t approved the design yet.' }); r.ready = false; }
       else if (!j.designFirst && !j.designApproval && j.elevations && (j.elevations.rooms || []).length) r.warnings.push({ id: 'drawings', message: 'The customer hasn\'t approved the drawings yet (Elevations tab, Customer approved). Recommended, not required.' });
       var es = window.FMEstimate.status(j);
-      if (es.key !== 'approved') { r.blockers.push({ id: 'estimate', step: 'estimate', message: es.key === 'changed' ? 'The estimate changed after it was approved. Approve it again.' : 'Approve the estimate first (Estimate tab, step 4).' }); r.ready = false; }
+      if (es.key !== 'approved') { r.blockers.push({ id: 'estimate', step: 'estimate', message: es.key === 'changed' ? 'The estimate changed after it was approved. Approve it again.' : 'Approve the estimate (Price and scope, or the Estimate tab\'s Review page).' }); r.ready = false; }
     }
     return r;
   }
@@ -863,7 +927,8 @@
     dueDates: 'ct-sched', duePast: 'ct-sched', dueOrder: 'ct-sched', fmSigner: 'ct-fmsigner', elevations: 'ct-elack' };
   function fixLink(c, j, b) {
     if (FIX[b.id]) return '<a href="#" class="p2-fix" data-ctfix="' + FIX[b.id] + '">Fix</a>';
-    if (b.id === 'lines' || b.id === 'total' || b.id === 'quoteMath' || b.id === 'estimate') return '<a class="p2-fix" href="#/job/' + encodeURIComponent(j.jobCode) + '/estimate">Estimate tab</a>';
+    if (b.id === 'estimate') return '<a class="p2-fix" href="#/job/' + encodeURIComponent(j.jobCode) + '/estimate/review">Review and approve</a>';
+    if (b.id === 'lines' || b.id === 'total' || b.id === 'quoteMath') return '<a class="p2-fix" href="#/job/' + encodeURIComponent(j.jobCode) + '/estimate">Estimate tab</a>';
     if (b.id === 'design') return '<a class="p2-fix" href="#/job/' + encodeURIComponent(j.jobCode) + '/elevations">Elevations tab</a>';
     return '';
   }
@@ -872,11 +937,14 @@
     var esc = c.esc, $f = c.money, dis = out ? ' disabled' : '', k = j.contacts || {}, addr = j.installAddr || A.parse(j.installAddress || '');
     var stages = j.pricing && j.pricing.plan ? planStages(j.pricing) : j.invoices.map(function (v) { return { name: v.label, pct: null }; });
     var bad = {}; r.blockers.forEach(function (b) { bad[b.id] = true; });
-    var sched = '<div id="ct-sched" tabindex="-1"><span class="p2-fld"><span>Payment schedule</span></span><table class="fmp1-table p2-sched"><thead><tr><th>Invoice</th><th class="r">Amount</th><th>Due</th></tr></thead><tbody>' +
+    var SC = window.FMSchedule, rl = SC ? SC.contractInvoices(j).map(function (v, n) { return SC.ruleOf(j, v, n); }) : [];
+    var sched = '<div id="ct-sched" tabindex="-1"><span class="p2-fld"><span>Payment schedule</span></span><table class="fmp1-table p2-sched"><thead><tr><th>Invoice</th><th class="r">Amount</th><th>Due</th><th>Date</th></tr></thead><tbody>' +
       j.invoices.filter(function (v) { return !v.changeOrderId; }).map(function (v, i) {
-        var st = stages[i] || {};
-        return '<tr><td>' + esc(v.label || st.name) + '</td><td class="r">' + $f(v.amountCents) + '</td><td>' + (i === 0 ? '<b>On signing</b>' :
-          '<input class="fmp1-input" type="date" data-ctdue="' + i + '" min="' + c.TODAY + '" value="' + esc(v.dueDate || '') + '" aria-label="Due date for ' + esc(v.label) + '"' + dis + '>') + '</td></tr>';
+        var st = stages[i] || {}, rule = rl[i] || (i === 0 ? 'signing' : 'date');
+        var pick = '<select class="fmp1-input" data-ctrule="' + i + '" aria-label="When ' + esc(v.label) + ' is due"' + dis + '>' + ['signing', 'delivery', 'date'].map(function (k) { return '<option value="' + k + '"' + (rule === k ? ' selected' : '') + '>' + (SC ? SC.RULES[k] : k) + '</option>'; }).join('') + '</select>';
+        var when = rule === 'signing' ? '<span class="fmp1-faint">the day it\'s signed</span>' : rule === 'delivery' ? (j.deliveryDate ? '<b>' + esc(c.longDate(j.deliveryDate)) + '</b> <span class="fmp1-faint">(the delivery date; it follows if that moves)</span>' : '<span class="fmp1-faint">set the install / delivery date above</span>') :
+          '<input class="fmp1-input" type="date" data-ctdue="' + i + '" min="' + c.TODAY + '" value="' + esc(v.dueDate || '') + '" aria-label="Due date for ' + esc(v.label) + '"' + dis + '>';
+        return '<tr><td>' + esc(v.label || st.name) + '</td><td class="r">' + $f(v.amountCents) + '</td><td>' + pick + '</td><td>' + when + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     var f = function (id, label, attr, val, type) { return '<label class="p2-fld"><span>' + label + '</span><input class="fmp1-input" id="' + id + '" ' + attr + (type ? ' type="' + type + '"' : '') + ' value="' + esc(val || '') + '"' + dis + '></label>'; };
     var openIt = Object.keys(bad).some(function (x) { return FIX[x] && x !== 'fmSigner'; }) || c.ui.ctOpen === j.jobCode;
@@ -885,7 +953,7 @@
       f('ct-signer', 'Who signs for the buyer', 'data-ctf="signer"', k.signer) + f('ct-email', 'Their email (the signing link goes here)', 'data-ctf="buyerEmail" autocomplete="off"', k.buyerEmail, 'email') + '</div>' +
       '<div id="ct-addr" tabindex="-1">' + A.fieldsHTML(function (x) { return 'data-ctaddr="' + x + '"' + dis; }, addr, { legend: 'Install address' }) + '</div>' +
       '<div class="p2-ctgrid">' + f('ct-install', 'Install / delivery date (estimate)', 'data-ctinstall min="' + c.TODAY + '"', j.deliveryDate, 'date') + '</div>' + sched +
-      '<p class="p2-note">The deposit is always due on signing. Changes here are logged with your name.</p></details>';
+      '<p class="p2-note">Pick when each invoice is due. "On delivery" follows the delivery date, so it moves when the delivery date does, even after signing (Invoices tab). Changes here are logged with your name.</p></details>';
   }
   function renderContract(c, j) {
     var esc = c.esc, $f = c.money;
@@ -928,12 +996,17 @@
         var a = x.installAddr || A.parse(x.installAddress || ''); a[el.dataset.ctaddr] = v; x.installAddr = a; x.installAddress = A.format(a);
         text = 'Install address set to ' + x.installAddress + ' by ' + who + '.';
       } else if (el.hasAttribute('data-ctinstall')) {
-        var old = x.deliveryDate, last = x.invoices.filter(function (i) { return !i.changeOrderId; }).slice(-1)[0];
+        var old = x.deliveryDate, SCi = window.FMSchedule, cinv = x.invoices.filter(function (i) { return !i.changeOrderId; }), moved = [];
+        var rls = SCi ? cinv.map(function (i, n) { return SCi.ruleOf(x, i, n); }) : [];   // read before the date changes
         x.deliveryDate = v;
-        if (last && x.invoices.length > 1 && (!last.dueDate || last.dueDate === old)) last.dueDate = v;   // the last payment stays at install
-        text = 'Install date changed' + (old ? ' from ' + c.longDate(old) : '') + ' to ' + c.longDate(v) + ' by ' + who + (last && last.dueDate === v ? '; ' + last.label + ' follows it.' : '.');
+        cinv.forEach(function (i, n) { if (rls[n] === 'delivery' || (!SCi && n === cinv.length - 1 && cinv.length > 1 && (!i.dueDate || i.dueDate === old))) { i.dueRule = 'delivery'; i.dueDate = v; moved.push(i.label); } });   // everything due on delivery follows it
+        text = 'Install date changed' + (old ? ' from ' + c.longDate(old) : '') + ' to ' + c.longDate(v) + ' by ' + who + (moved.length ? '; ' + moved.join(', ') + ' follow' + (moved.length === 1 ? 's' : '') + ' it.' : '.');
+      } else if (el.dataset.ctrule !== undefined) {
+        var iv = x.invoices.filter(function (i) { return !i.changeOrderId; })[+el.dataset.ctrule], was0 = window.FMSchedule ? window.FMSchedule.RULES[window.FMSchedule.ruleOf(x, iv, +el.dataset.ctrule)] : '';
+        iv.dueRule = v; if (v === 'signing') iv.dueDate = c.TODAY; else if (v === 'delivery' && x.deliveryDate) iv.dueDate = x.deliveryDate;
+        text = iv.label + ' is now due ' + (window.FMSchedule ? window.FMSchedule.RULES[v] : v).toLowerCase() + (was0 ? ' (was ' + was0.toLowerCase() + ')' : '') + (v === 'delivery' && x.deliveryDate ? ', ' + c.longDate(x.deliveryDate) : '') + ', set by ' + who + '.';
       } else {
-        var inv = x.invoices.filter(function (i) { return !i.changeOrderId; })[+el.dataset.ctdue], prev = inv.dueDate; inv.dueDate = v;
+        var inv = x.invoices.filter(function (i) { return !i.changeOrderId; })[+el.dataset.ctdue], prev = inv.dueDate; inv.dueDate = v; inv.dueRule = 'date';
         text = inv.label + ' due date changed' + (prev ? ' from ' + c.longDate(prev) : '') + ' to ' + c.longDate(v) + ' by ' + who + '.';
       }
       return x;
@@ -947,28 +1020,31 @@
     return D.renderChangeOrderDoc(j, dco, { appliesTo: appliesTo(j, dco), previousCents: prev, printedNote: dco.priced && dco.priced.printed ? 'Reprinted from the executed change order. Sell prices as printed there.' : '' });
   }
   /* A change order the buyer signed (in the tool, or a signed copy uploaded) goes through: contract total, invoice, lines, delivery date. */
-  function coSigned(c, jobCode, coId, how) {
+  /* signedOn: the date on the signed copy (2.17.3); defaults to today, as when it's signed in the tool. */
+  function coSigned(c, jobCode, coId, how, signedOn) {
     var j = c.store.job(jobCode), sc = j.changeOrders.filter(function (x) { return x.id === coId; })[0]; if (!sc || sc.status !== 'sent') return;
-    var inv = CO.invoiceFor(sc, { today: c.TODAY });
+    var on = /^\d{4}-\d{2}-\d{2}$/.test(signedOn || '') && signedOn <= c.TODAY ? signedOn : c.TODAY;
+    var inv = CO.invoiceFor(sc, { today: on });
     c.store.update(j.jobCode, function (x) {
-      x.changeOrders = x.changeOrders.map(function (y) { if (y.id === sc.id) { y.status = 'signed'; y.signedOn = c.TODAY; } return y; });
+      x.changeOrders = x.changeOrders.map(function (y) { if (y.id === sc.id) { y.status = 'signed'; y.signedOn = on; } return y; });
       x.taxCents = (x.taxCents || 0) + (sc.taxCents || 0); if (x.costCents != null) x.costCents += (sc.costCents || 0);
-      if (inv) x.invoices = x.invoices.concat([{ id: x.jobCode + '-inv' + (x.invoices.length + 1), label: inv.amountCents < 0 ? inv.label : inv.label + ' invoice', role: 'change_order', changeOrderId: sc.id, dueDate: c.TODAY, amountCents: inv.amountCents, status: 'open', payments: [] }]);
+      if (inv) x.invoices = x.invoices.concat([{ id: x.jobCode + '-inv' + (x.invoices.length + 1), label: inv.amountCents < 0 ? inv.label : inv.label + ' invoice', role: 'change_order', changeOrderId: sc.id, dueDate: on, amountCents: inv.amountCents, status: 'open', payments: [] }]);
       if (x.models && x.models[0] && sc.lines && !sc.house) { x.models[0].lines = sc.lines.filter(function (l) { return l.qty > 0; }).map(function (l) { var z = JSON.parse(JSON.stringify(l)); delete z.swapFor; delete z.mkEdited; return z; }); x.changeOrders.forEach(function (y) { if (y.id === sc.id) y.inLines = true; }); }
       goThrough(x, sc);
       return x;
-    }, 'Change order ' + sc.number + ' signed (' + how + '). Contract total ' + (sc.amountCents < 0 ? '−' + c.money(-sc.amountCents) : '+' + c.money(sc.amountCents)) + (inv ? (sc.amountCents < 0 ? '; the credit goes on the next invoice.' : '; its own invoice is due today.') : '.') + (sc.newDeliveryDate ? ' Delivery date now ' + c.longDate(sc.newDeliveryDate) + '.' : ''), c.me().name);
+    }, 'Change order ' + sc.number + ' signed (' + how + (on !== c.TODAY ? ', dated ' + c.longDate(on) : '') + '). Contract total ' + (sc.amountCents < 0 ? '−' + c.money(-sc.amountCents) : '+' + c.money(sc.amountCents)) + (inv ? (sc.amountCents < 0 ? '; the credit goes on the next invoice.' : '; its own invoice is due ' + (on !== c.TODAY ? c.longDate(on) : 'today') + '.') : '.') + (sc.newDeliveryDate ? ' Delivery date now ' + c.longDate(sc.newDeliveryDate) + '.' : ''), c.me().name);
   }
   function contracted(c, j, how) {
     var who = c.me().name;
     c.store.update(j.jobCode, function (x) {
       x.stage = 'contract_signed'; x.contractedOn = c.TODAY;
       x.history = (x.history || []).concat([{ from: 'quote', to: 'contract_signed', date: c.TODAY, reason: how, by: who }]);
-      if (x.invoices[0]) x.invoices[0].dueDate = c.TODAY;   // deposit due on signing
+      if (window.FMSchedule) window.FMSchedule.contractInvoices(x).forEach(function (i, n) { var rl = window.FMSchedule.ruleOf(x, i, n); i.dueRule = rl; if (rl === 'signing') i.dueDate = c.TODAY; else if (rl === 'delivery' && x.deliveryDate) i.dueDate = x.deliveryDate; });   // due on signing = today; due on delivery = the delivery date (2.18.0)
+      else if (x.invoices[0]) x.invoices[0].dueDate = c.TODAY;
       var E = x.elevations;   // keep the drawings as signed; change orders add numbered revisions after this
       if (E && E.rooms && E.rooms.length) { E.versions = E.versions || []; E.versions.push({ n: E.versions.length + 1, label: x.elevAck ? 'As signed · preliminary' : 'As signed', signed: true, at: new Date().toISOString(), by: who, rooms: JSON.parse(JSON.stringify(E.rooms)), sizes: JSON.parse(JSON.stringify(E.sizes || {})) }); }
       return x;
-    }, 'Contract signed (' + how + '). Job is now Contracted; the deposit is due today.', who);
+    }, 'Contract signed (' + how + '). Job is now Contracted; ' + (window.FMSchedule && window.FMSchedule.contractInvoices(j).some(function (i, n) { return window.FMSchedule.ruleOf(j, i, n) === 'signing'; }) ? 'the invoice due on signing is due today.' : 'no invoice is due on signing; payment follows the schedule.'), who);
     // Issue the invoices the moment it's fully signed (HANDOFF §39). If anything goes wrong, say so in Activity rather than stop.
     if (window.FMInvoicing) {
       try {
@@ -1011,10 +1087,18 @@
       if (t.hasAttribute('data-npplanadd')) { d.pricing.plan.push(0); d.pricing.planNames.push(''); d.errors = []; saveDraft(c); c.render(); var ni = document.querySelector('[data-npplanname="' + (d.pricing.plan.length - 1) + '"]'); if (ni) ni.focus(); return true; }
       if (t.dataset.npplandel) { var di = +t.dataset.npplandel; d.pricing.plan.splice(di, 1); d.pricing.planNames.splice(di, 1); saveDraft(c); c.render(); return true; }
       if (t.hasAttribute('data-npaddmodel')) { d.models.push({ id: 'm' + (d.models.length + 1), name: '', qty: 1, lines: [], pdf: '' }); saveDraft(c); c.render(); return true; }
+      if (t.dataset.npconfirm != null) {   // add the reviewed PDF lines to the project
+        var cm = d.models[+t.dataset.npconfirm], pd = cm && cm.pending; if (!pd) return true;
+        cm.lines = CO.mergeLines(cm.lines || [], pd.lines.map(function (l) { return { sku: l.sku, desc: l.desc || '', qty: l.qty, unitCostCents: l.unitCostCents, markupPct: d.pricing.markupPct }; }), 'add').lines;
+        cm.added = pd.lines.length + ' line' + (pd.lines.length === 1 ? '' : 's') + ' from ' + pd.name + ' (confirmed)' + (pd.fees.length ? ' · ' + pd.fees.length + ' fee(s) not added (add freight later on the Estimate)' : '');
+        cm.pending = null; saveDraft(c); refreshLater(c); c.render(); return true;
+      }
+      if (t.dataset.npcancel != null) { var cx = d.models[+t.dataset.npcancel]; if (cx) cx.pending = null; saveDraft(c); c.render(); return true; }
+      if (t.dataset.nppdrop) { var dp = t.dataset.nppdrop.split(':'), dm = d.models[+dp[0]]; if (dm && dm.pending) { dm.pending.lines.splice(+dp[1], 1); var rc = dm.pending.lines.reduce(function (n, l) { return n + l.unitCostCents * l.qty; }, 0); dm.pending.readCents = rc + dm.pending.fees.reduce(function (n, f) { return n + f.amountCents; }, 0); dm.pending.matches = dm.pending.pdfSubtotalCents == null ? null : Math.abs(dm.pending.readCents - dm.pending.pdfSubtotalCents) <= 2; } saveDraft(c); c.render(); return true; }
       if (t.dataset.npdelmodel) { d.models.splice(+t.dataset.npdelmodel, 1); saveDraft(c); c.render(); return true; }
       if (t.hasAttribute('data-npcreate')) {
-        var all = [0, 1, 2, 3, 4].reduce(function (a, i) { return a.concat(stepErrors(c, d, i)); }, []);
-        if (all.length) { d.errors = all; c.render(); return true; }
+        var fb = firstBlocked(c, d);
+        if (fb) { d.step = fb.step; d.errors = fb.errors; saveDraft(c); c.render(); return true; }   // straight to the step that needs it
         var res = createJob(c, d); if (!res.ok) { d.errors = [res.error]; c.render(); return true; }
         if (d.fromVisit && window.P2Measure) {
           var fv = window.P2Measure.visit(d.fromVisit);
@@ -1029,7 +1113,7 @@
     }
     if (!j) return false;
     // Change orders
-    if (t.hasAttribute('data-costart')) { c.ui.co = newCO(c, j); c.ui.coCredit = c.ui.coWd = null; c.render(); setTimeout(function () { var cf = document.querySelector('[data-coflow]'); if (cf && cf.scrollIntoView) cf.scrollIntoView({ block: 'start' }); }, 0); return true; }
+    if (t.hasAttribute('data-costart')) { c.ui.co = newCO(c, j); c.ui.coCredit = c.ui.coWd = c.ui.sgNew = null; c.render(); setTimeout(function () { var cf = document.querySelector('[data-coflow]'); if (cf && cf.scrollIntoView) cf.scrollIntoView({ block: 'start' }); }, 0); return true; }
     var f = c.ui.co;
     if (f && f.job === j.jobCode) {
       if (t.hasAttribute('data-cocancel')) { c.ui.co = null; c.render(); return true; }
@@ -1117,7 +1201,7 @@
   }
   function input(c, e) {
     var el = e.target, d;
-    if (el.dataset.np) { d = loadDraft(c); d[el.dataset.np] = el.value; saveDraft(c); if (el.dataset.np === 'bidAmount') refreshLater(c); return; }
+    if (el.dataset.np) { d = loadDraft(c); d[el.dataset.np] = el.value; saveDraft(c); if (el.dataset.np === 'bidAmount' || (d.step === 4 && /^(signer|email|install)$/.test(el.dataset.np))) refreshLater(c); return; }
     if (el.dataset.npm) { d = loadDraft(c); var m = d.models[+el.dataset.i]; m[el.dataset.npm] = el.dataset.npm === 'qty' ? Math.max(0, parseInt(el.value, 10) || 0) : el.value; saveDraft(c); return; }
     if (el.dataset.npaddr) { d = loadDraft(c); d.addr[el.dataset.npaddr] = el.value; d.address = A.format(d.addr); saveDraft(c); return; }
     if (el.dataset.npplanname) { d = loadDraft(c); d.pricing.planNames[+el.dataset.npplanname] = el.value; saveDraft(c); return; }
@@ -1169,8 +1253,12 @@
       if (/\.pdf$/i.test(file.name) && window.P2Pdf) {
         mm.reading = 'Reading ' + file.name + '…'; c.render();
         window.P2Pdf.read(file, function (msg) { mm.reading = msg; c.render(); }).then(function (res) {
-          var lines = window.FMSupplierPdf.toLines(res).filter(function (l) { return l.unitCostCents > 0; });
-          done(lines, lines.length + ' line' + (lines.length === 1 ? '' : 's') + ' from ' + file.name + (res.problems.length ? ' · check: ' + res.problems[0] : '') + (res.fees.length ? ' · ' + res.fees.length + ' fee(s) not added (add freight later on the Estimate)' : ''));
+          /* 2.17.4: what was read is held for review; nothing goes into the project until "Add these lines" */
+          var all = window.FMSupplierPdf.toLines(res), lines = all.filter(function (l) { return l.unitCostCents > 0; });
+          mm.reading = '';
+          mm.pending = { name: file.name, how: res.how, orderNumber: res.orderNumber || '', orderDate: res.orderDate || '', lines: lines, skipped: all.length - lines.length,
+            readCents: res.check.itemsCents, pdfSubtotalCents: res.totals.subtotal == null ? null : res.totals.subtotal, matches: res.check.matches, problems: res.problems.slice(), fees: res.fees.slice() };
+          saveDraft(c); c.render();
         }, function (er) { mm.reading = file.name + ': ' + er.message; c.render(); });
       } else file.text().then(function (txt) { var pr = CO.parseSkus(txt); done(pr.lines.filter(function (l) { return l.unitCostCents > 0; }), pr.lines.length + ' line(s) from ' + file.name + (pr.lines.some(function (l) { return !(l.unitCostCents > 0); }) ? ' · lines without a cost were left out' : '')); });
       return;
@@ -1197,8 +1285,8 @@
     if (el.dataset.npplanpct !== undefined || el.dataset.npplanname !== undefined) { saveDraft(c); c.render(); return; }   // show the new sum once the box is left
     if (el.hasAttribute('data-npplan')) {
       d = loadDraft(c);
-      if (el.value === 'custom') { d.pricing.planNames = planStages(d.pricing).map(function (x) { return x.name; }); d.pricing.planMode = 'custom'; }
-      else { var pp = PLANS[+el.value]; d.pricing.plan = pp.pct.slice(); d.pricing.planNames = pp.names.slice(); d.pricing.planMode = el.value; }
+      if (el.value === 'custom') { d.pricing.planNames = planStages(d.pricing).map(function (x) { return x.name; }); d.pricing.planMode = 'custom'; d.pricing.planRules = null; }
+      else { var pp = PLANS[+el.value]; d.pricing.plan = pp.pct.slice(); d.pricing.planNames = pp.names.slice(); d.pricing.planMode = el.value; d.pricing.planRules = pp.rules ? pp.rules.slice() : null; }
       saveDraft(c); c.render(); return;
     }
     if (el.hasAttribute('data-npatcost')) { d = loadDraft(c); d.pricing.atCost = el.checked; reapply(d); saveDraft(c); c.render(); return; }
@@ -1224,7 +1312,7 @@
       c.render(); return;
     }
     // Contract details (Ready card): each change is saved and logged
-    if (j.stage === 'quote' && (el.dataset.ctf || el.dataset.ctaddr || el.hasAttribute('data-ctinstall') || el.dataset.ctdue)) { contractEdit(c, j, el); return; }
+    if (j.stage === 'quote' && (el.dataset.ctf || el.dataset.ctaddr || el.hasAttribute('data-ctinstall') || el.dataset.ctdue || el.dataset.ctrule !== undefined)) { contractEdit(c, j, el); return; }
     if (el.hasAttribute('data-fmsigner')) { var s = signers()[+el.value]; if (s && !s.email) s = null; c.store.update(j.jobCode, function (x) { x.fmSigner = s ? { name: s.name, email: s.email } : null; return x; }, s ? s.name + ' will sign for Fremont Makers.' : null, c.me().name); c.render(); return; }
   }
 
