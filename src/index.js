@@ -4,6 +4,7 @@
  */
 
 import { handlePlannerSync, handlePlannerSyncStatus, handlePlannerLyoy } from './planner-sync.js';
+import { handlePettyCashToast } from './petty-cash-toast.js';
 import { handleEventCheckout } from './event-checkout.js';
 import { handleHrForms, handleHrSavingsScan } from './hr-forms.js';
 import { handleHscGroupBlocks } from './hsc-group-blocks.js';
@@ -14,6 +15,14 @@ import { handleEateryReservations } from './eatery-reservations.js';
 import { handleFmHellosign } from './fm-hellosign.js';
 import { handleFmProjectBuilderFiles } from './fm-project-builder-files.js';
 import { handleFmProjectBuilderSign } from './fm-project-builder-sign.js';
+import { handleFmProjectBuilderMail } from './fm-project-builder-mail.js';
+import { handleFmProjectBuilderTax } from './fm-project-builder-tax.js';
+import { handleFmProjectBuilderGmail, pollFmGmail } from './fm-project-builder-gmail.js';
+import { handleFmMaintBilling, maintBillingCspHeaders } from './fm-maint-billing.js';
+
+import { handleEventContracts, handleEventContractPages } from './event-contracts.js';
+import { handleGiftCards, handleGiftCardPages, sendQueuedGiftCardEmails } from './gift-cards.js';
+import { notifyElkiesBallots } from './elkies-ballot-mail.js';
 
 const AIRTABLE_BASE = "appUUjLXEUwlyx23M";
 const SOCC_TABLE    = "SOCC%20Barista%20Applications";
@@ -29,7 +38,7 @@ function optionsResponse() {
   return new Response(null, { headers: {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, x-hr-key, x-event-key, x-payroll-pin, x-vault-pin",
+    "Access-Control-Allow-Headers": "Content-Type, x-hr-key, x-event-key, x-payroll-pin, x-vault-pin, x-pc-pin",
   }});
 }
 
@@ -296,6 +305,14 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return optionsResponse();
 
+    if (/^\/api\/kv(\/|$)/.test(url.pathname) && url.searchParams.get("ns") === "maint") {
+      return new Response(JSON.stringify({ ok: false, error: "Not available." }), { status: 403, headers: CORS });
+    }
+
+    if (url.pathname === "/api/send-maintenance" && request.method === "POST") {
+      return fetch(new Request("https://live.fremontmakers.com/api/send-maintenance", request));
+    }
+
     if (url.pathname.startsWith("/api/fm/hellosign")) {
       const hs = await handleFmHellosign(request, env);
       if (hs) return hs;
@@ -305,16 +322,43 @@ export default {
       return handleFmProjectBuilderFiles(request, env);
     }
 
+    {
+      const mb = await handleFmMaintBilling(request, env, ctx);
+      if (mb) return mb;
+    }
+
     if (url.pathname.startsWith("/api/projectbuilder/sign")) {
       return handleFmProjectBuilderSign(request, env);
     }
 
+    if (url.pathname.startsWith("/api/projectbuilder/invoices") || url.pathname.startsWith("/api/projectbuilder/requests")) {
+      const mail = await handleFmProjectBuilderMail(request, env);
+      if (mail) return mail;
+    }
+
+    if (url.pathname.startsWith("/api/projectbuilder/gmail")) {
+      const gm = await handleFmProjectBuilderGmail(request, env);
+      if (gm) return gm;
+    }
+
     if (url.pathname === "/api/projectbuilder/tax-rate" && request.method === "GET") {
-      return new Response(JSON.stringify({
-        error: "Type the rate until Colorado lookup is wired",
-        ratePct: null,
-        parts: []
-      }), { status: 501, headers: CORS });
+      const tax = await handleFmProjectBuilderTax(request, env);
+      if (tax) return tax;
+    }
+
+    if (url.pathname.startsWith("/api/gift-cards")) {
+      const gc = await handleGiftCards(request, env);
+      if (gc) return gc;
+    }
+
+    {
+      const gcPage = await handleGiftCardPages(request, env);
+      if (gcPage) return gcPage;
+    }
+
+    if (url.pathname.startsWith("/api/event-contracts")) {
+      const ec = await handleEventContracts(request, env);
+      if (ec) return ec;
     }
 
     if (url.pathname.startsWith("/api/events/")) {
@@ -362,6 +406,11 @@ export default {
       if (RESERVE_PAGES[p]) return serveAsset(env, request, RESERVE_PAGES[p]);
     }
 
+    if (isHscToolsHost(url.hostname) && url.pathname.startsWith("/event-contracts")) {
+      const ecPage = await handleEventContractPages(request, env);
+      if (ecPage) return ecPage;
+    }
+
     if (isHscToolsHost(url.hostname) && !url.pathname.startsWith("/api")) {
       const p = url.pathname.replace(/\/$/, "") || "/";
       if (p === "/" || p === "/index.html" || p === "/dashboard" || p === "/event-orders" || p === "/orders") {
@@ -407,6 +456,22 @@ export default {
     // tools.fremontmakers.com — FM dashboard, quote-to-cash, maintenance. Same Worker/KV/R2 as offers.
     if (isFmToolsHost(url.hostname) && !url.pathname.startsWith("/api")) {
       const p = url.pathname.replace(/\/$/, "") || "/";
+      const MAINT_LIVE = {
+        "/maintenance-request": "/maintenance-request",
+        "/maintenance-request.html": "/maintenance-request",
+        "/maintenance-tracker": "/maintenance-tracker",
+        "/maintenance-tracker.html": "/maintenance-tracker",
+        "/maintenance-annual": "/maintenance-annual",
+        "/maintenance-annual.html": "/maintenance-annual",
+        "/maintenance-paint": "/maintenance-paint",
+        "/maintenance-paint.html": "/maintenance-paint",
+      };
+      if (MAINT_LIVE[p]) {
+        const dest = new URL("https://live.fremontmakers.com" + MAINT_LIVE[p]);
+        dest.search = url.search;
+        dest.hash = url.hash;
+        return Response.redirect(dest.toString(), 302);
+      }
       if (p === "/quote-release-notes") {
         const dest = new URL("/release-notes", url.origin);
         dest.search = url.search;
@@ -426,6 +491,8 @@ export default {
         "/release-notes": "/assets/fremont-makers-quote-release-notes.html",
         "/elevation": "/assets/fremont-makers-elevation.html",
         "/elevations": "/assets/fremont-makers-elevation.html",
+        "/projectbuilder-staging": "/assets/fm-project-builder-2-staging/index.html",
+        "/projectbuilder-staging.html": "/assets/fm-project-builder-2-staging/index.html",
         "/projectbuilder": "/assets/fm-project-builder-2/index.html",
         "/projectbuilder.html": "/assets/fm-project-builder-2/index.html",
         "/projectbuilder/sign": "/assets/fm-project-builder-2/index.html",
@@ -433,18 +500,22 @@ export default {
         "/project-builder-2": "/assets/fm-project-builder-2/index.html",
         "/project-builder/2": "/assets/fm-project-builder-2/index.html",
         "/project-builder/phase1": "/assets/fm-project-builder-2/index.html",
-        "/maintenance-request": "/assets/maintenance-request.html",
-        "/maintenance-request.html": "/assets/maintenance-request.html",
-        "/maintenance-tracker": "/assets/maintenance-tracker.html",
-        "/maintenance-tracker.html": "/assets/maintenance-tracker.html",
-        "/maintenance-annual": "/assets/maintenance-annual.html",
-        "/maintenance-annual.html": "/assets/maintenance-annual.html",
-        "/maintenance-paint": "/assets/maintenance-paint.html",
-        "/maintenance-paint.html": "/assets/maintenance-paint.html",
+        "/maintenance-billing": "/assets/maintenance-billing/index.html",
+        "/maintenance-billing.html": "/assets/maintenance-billing/index.html",
         "/logo.png": "/assets/fremontmakers-logo.png",
         "/wordmark.png": "/assets/fremontmakers-wordmark.png",
       };
-      if (FM_PAGES[p]) return serveAsset(env, request, FM_PAGES[p]);
+      if (FM_PAGES[p]) {
+        const res = await serveAsset(env, request, FM_PAGES[p]);
+        if (p === "/maintenance-billing" || p === "/maintenance-billing.html") {
+          const headers = new Headers(res.headers);
+          const extra = maintBillingCspHeaders();
+          Object.keys(extra).forEach((k) => headers.set(k, extra[k]));
+          return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+        }
+        return res;
+      }
+      if (p.startsWith("/projectbuilder-staging")) return serveAsset(env, request, "/assets/fm-project-builder-2-staging/index.html");
       if (p.startsWith("/projectbuilder/sign/")) return serveAsset(env, request, "/assets/fm-project-builder-2/index.html");
       if (p.startsWith("/assets/fremont-makers-") || p.startsWith("/assets/fremontmakers-")) {
         const pretty = {
@@ -481,6 +552,7 @@ export default {
         "/hr/termination": "/hr/termination/",
         "/hr/welcome": "/hr/welcome/",
         "/hr/tracker": "/hr/tracker/",
+        "/hr/verbal-warning": "/hr/verbal-warning/",
       };
       if (OFFERS_HR_TO_TOOLS[p]) {
         const dest = new URL("https://tools.unbridledhospitality.com" + OFFERS_HR_TO_TOOLS[p]);
@@ -650,6 +722,9 @@ export default {
     if (url.pathname === '/api/planner/lyoy' && request.method === 'GET') {
       return handlePlannerLyoy(request, env);
     }
+    if (url.pathname === '/api/petty-cash/toast' && (request.method === 'GET' || request.method === 'OPTIONS')) {
+      return handlePettyCashToast(request, env);
+    }
 
     // ── POST /api/planner/bundle?ns=X ─────────────────────────────────────────
     // Saves the full KV bundle for a planner namespace
@@ -672,6 +747,11 @@ export default {
           return new Response(JSON.stringify({ success: false, error: 'Payload too large' }), { status: 413, headers: CORS });
         }
         await env.PLANNER_DATA.put(`bundle:${ns}`, mergedJson);
+        const mail = notifyElkiesBallots(env, ns, existing, merged).catch((e) => {
+          console.log("elkies-mail", String(e && e.message ? e.message : e));
+        });
+        if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(mail);
+        else await mail;
         return new Response(JSON.stringify({ success: true }), { status: 200, headers: CORS });
       } catch (err) {
         const msg = String((err && err.message) || err);
@@ -959,6 +1039,12 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
+    const cron = event && event.cron;
+    if (cron && cron.includes("*/5")) {
+      ctx.waitUntil(pollFmGmail(env));
+      return;
+    }
     ctx.waitUntil(handleHrSavingsScan(env));
+    ctx.waitUntil(sendQueuedGiftCardEmails(env));
   },
 };
