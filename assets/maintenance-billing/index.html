@@ -57,6 +57,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 label{display:block;font-weight:600;font-size:.9rem;margin-bottom:4px}
 input,select,textarea{font:inherit;width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#243A32;min-height:44px}
 html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#17241F;color:#EFE8DA}
+.combo{position:relative}
+.combo-list{position:absolute;z-index:8;left:0;right:0;top:100%;background:var(--paper);border:1px solid var(--line);border-radius:8px;max-height:220px;overflow:auto;margin-top:2px;box-shadow:0 8px 20px rgba(36,58,50,.12)}
+.combo-list button{display:block;width:100%;text-align:left;border:0;border-radius:0;min-height:40px;padding:8px 12px}
+.combo-list button[aria-selected="true"],.combo-list button:hover{background:var(--row-a)}
 .grid{display:grid;gap:14px 12px;grid-template-columns:repeat(6,1fr);align-items:end}
 .grid .btns{display:flex;gap:8px}.grid .btns button{flex:1}
 .grid .c2{grid-column:span 2} .grid .c3{grid-column:span 3} .grid .c6{grid-column:span 6}
@@ -301,24 +305,86 @@ function banner(m,key){
   if(s==='approved') return h('div',{class:'banner good'},h('strong',null,'Approved'),'Approved by '+(m.approvedBy||'')+' on '+fmtDate((m.approvedAt||'').slice(0,10))+'. The invoices are under Approved invoices.');
   return null;
 }
+function matchEntities(q){
+  q=String(q||'').trim().toLowerCase();
+  var all=S.data.settings.entities;
+  if(!q) return all.slice();
+  return all.filter(function(x){
+    var name=x.name.toLowerCase(), code=x.code.toLowerCase();
+    if(code===q || code.indexOf(q)===0) return true;
+    if(name.indexOf(q)>=0) return true;
+    if(/^\d+$/.test(q) && new RegExp('(?:^|\\D)'+q+'(?:\\D|$)').test(x.name)) return true;
+    return false;
+  });
+}
 function entryForm(key,m){
   var ed = S.editing && m.lines.filter(function(l){return l.id===S.editing;})[0];
   var d = ed ? clone(ed) : Object.assign({date:(todayISO().slice(0,7)===key?todayISO():key+'-'+pad(lastDay(key))), person:(S.user&&personRate(S.user.name)!==''?S.user.name:''), description:'', entity:'', hours:'', rate:''}, S.draft);
   if(d.person && d.rate==='') d.rate=personRate(d.person);
-  var f={};
-  function field(name,label,node,cls,hint){ f[name]=node; return h('div',{class:cls},h('label',{for:'f-'+name},label),node,hint?h('div',{class:'hint'},hint):null); }
+  function field(name,label,node,cls,hint){ return h('div',{class:cls},h('label',{for:'f-'+name},label),node,hint?h('div',{class:'hint'},hint):null); }
   var person=h('select',{id:'f-person'}, h('option',{value:''},'Choose…'), S.data.settings.people.map(function(p){return h('option',{value:p.name},p.name);}));
   person.value=d.person||'';
-  var entity=h('select',{id:'f-entity'}, h('option',{value:''},'Choose…'), S.data.settings.entities.map(function(x){return h('option',{value:x.code},x.name);}));
-  entity.value=d.entity||'';
+  var entity=h('input',{id:'f-entity',type:'text',autocomplete:'off',placeholder:'Type 3, HSC, Apex…', 'aria-autocomplete':'list','aria-expanded':'false'});
+  var entityList=h('div',{class:'combo-list',role:'listbox',id:'f-entity-list',hidden:true});
+  var entityWrap=h('div',{class:'combo'},entity,entityList);
+  var entityHi=-1;
+  function setEntity(x){
+    if(!x){ entity.value=''; entity.dataset.code=''; return; }
+    entity.value=x.name; entity.dataset.code=x.code; entityHi=-1; hideEntityList();
+  }
+  function hideEntityList(){ entityList.hidden=true; entity.setAttribute('aria-expanded','false'); }
+  function showEntityList(hits){
+    entityHi=hits.length?0:-1;
+    entityList.replaceChildren.apply(entityList, hits.map(function(x,i){
+      var b=h('button',{type:'button',role:'option','aria-selected':i===entityHi?'true':null,onclick:function(ev){ ev.preventDefault(); setEntity(x); }}, x.name+' ('+x.code+')');
+      return b;
+    }));
+    entityList.hidden=!hits.length; entity.setAttribute('aria-expanded', hits.length?'true':'false');
+  }
+  function paintHi(){
+    var btns=entityList.querySelectorAll('button');
+    for(var i=0;i<btns.length;i++) btns[i].setAttribute('aria-selected', String(i===entityHi));
+    if(entityHi>=0 && btns[entityHi]) btns[entityHi].scrollIntoView({block:'nearest'});
+  }
+  function resolveEntity(){
+    if(entity.dataset.code) return entity.dataset.code;
+    var hits=matchEntities(entity.value);
+    if(hits.length===1){ setEntity(hits[0]); return hits[0].code; }
+    var q=clip(entity.value,80).toLowerCase();
+    var exact=hits.filter(function(x){ return x.code.toLowerCase()===q || x.name.toLowerCase()===q; });
+    if(exact.length===1){ setEntity(exact[0]); return exact[0].code; }
+    return '';
+  }
+  if(d.entity){
+    var start=S.data.settings.entities.filter(function(x){return x.code===d.entity;})[0];
+    if(start) setEntity(start);
+  }
+  entity.addEventListener('input',function(){
+    entity.dataset.code='';
+    var hits=matchEntities(entity.value);
+    showEntityList(hits);
+    if(hits.length===1){ entity.dataset.code=hits[0].code; }
+  });
+  entity.addEventListener('keydown',function(ev){
+    var open=!entityList.hidden;
+    var btns=entityList.querySelectorAll('button');
+    if(ev.key==='ArrowDown' && open){ ev.preventDefault(); entityHi=Math.min(btns.length-1, entityHi+1); paintHi(); }
+    else if(ev.key==='ArrowUp' && open){ ev.preventDefault(); entityHi=Math.max(0, entityHi-1); paintHi(); }
+    else if(ev.key==='Enter' && open && entityHi>=0 && btns[entityHi]){
+      ev.preventDefault(); btns[entityHi].click();
+    }
+    else if(ev.key==='Escape'){ hideEntityList(); }
+  });
+  entity.addEventListener('blur',function(){ setTimeout(function(){ resolveEntity(); hideEntityList(); }, 120); });
   var date=h('input',{id:'f-date',type:'date',value:d.date,min:key+'-01',max:key+'-'+pad(lastDay(key))});
   var desc=h('input',{id:'f-description',type:'text',maxlength:'200',value:d.description,placeholder:'For example: heat issue at the Harrison building'});
   var hours=h('input',{id:'f-hours',type:'number',step:'0.25',min:'0.25',max:'24',inputmode:'decimal',value:d.hours});
   var rate=h('input',{id:'f-rate',type:'number',step:'0.01',min:'0',inputmode:'decimal',value:d.rate});
   person.addEventListener('change',function(){ var r=personRate(person.value); if(r!=='') rate.value=r; });
   var msg=h('div',{class:'err',role:'alert'});
-  function save(){
-    var l={id:ed?ed.id:uid(),date:date.value,person:person.value,description:clip(desc.value,200),entity:entity.value,hours:parseFloat(hours.value),rate:parseFloat(rate.value)};
+  function save(ev){
+    if(ev) ev.preventDefault();
+    var l={id:ed?ed.id:uid(),date:date.value,person:person.value,description:clip(desc.value,200),entity:resolveEntity(),hours:parseFloat(hours.value),rate:parseFloat(rate.value)};
     if(isNaN(l.hours)) l.hours=0; if(isNaN(l.rate)) l.rate=0;
     var errs=lineErrors(l,key);
     if(errs.length){ msg.textContent=errs[0]; return; }
@@ -332,19 +398,20 @@ function entryForm(key,m){
       S.editing=null; S.draft={person:l.person};
     }, ed?'Line updated':'Line added');
   }
-  return h('div',{class:'card'},
-    h('h2',null,ed?'Edit line':'Add a line'),
-    h('div',{class:'grid'},
+  var form=h('form',{class:'grid',onsubmit:save},
       field('date','Date',date,'c2'),
       field('person','Who did the work',person,'c2'),
-      field('entity','Which brand it goes to',entity,'c2'),
+      field('entity','Which brand it goes to',entityWrap,'c2'),
       field('description','What was done',desc,'c6'),
       field('hours','Hours',hours,'c2'),
       field('rate','Hourly rate',rate,'c2'),
       h('div',{class:'c2 btns'},
-        h('button',{type:'button',class:'primary',onclick:save},ed?'Save line':'Add line'),
-        ed?h('button',{type:'button',onclick:function(){S.editing=null;render();}},'Cancel'):null)),
-    h('div',{class:'hint',style:'margin-top:8px'},'The rate fills in from the person; change it only if this job was different. Quarter hours are fine (0.25).'),
+        h('button',{type:'submit',class:'primary'},ed?'Save line':'Add line'),
+        ed?h('button',{type:'button',onclick:function(){S.editing=null;render();}},'Cancel'):null));
+  return h('div',{class:'card'},
+    h('h2',null,ed?'Edit line':'Add a line'),
+    form,
+    h('div',{class:'hint',style:'margin-top:8px'},'The rate fills in from the person; change it only if this job was different. Quarter hours are fine (0.25). Enter adds the line. Brand: type a number or name.'),
     msg);
 }
 function lineTable(key,m,editable){
