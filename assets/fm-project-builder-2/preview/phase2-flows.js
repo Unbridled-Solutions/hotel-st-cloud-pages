@@ -48,6 +48,7 @@
   function base(sku) { return String(sku).replace(/-[A-Z]{3}$/i, '').toUpperCase(); }
   function toCents(v) { var n = parseFloat(String(v).replace(/[$,\s]/g, '')); return isNaN(n) ? NaN : Math.round(n * 100); }
   function num(v) { var n = parseFloat(v); return isNaN(n) ? NaN : n; }
+  /* Keep "8." in the box while typing; parseFloat("8.") is 8 and a redraw made 8.7 become 87. */
 
   /* Sample supplier PDFs (stand-ins for the shared import, §15). */
   function samplePdfs() {
@@ -134,8 +135,8 @@
   function asmLabor(d) { return asmHours(d) && asmRate(d) ? [{ role: 'Assembly', rateCents: asmRate(d), hours: asmHours(d) }] : []; }
   function priceModel(d, m) {
     if (!m.lines.length) return null;
-    return Q.priceHouse({ lines: m.lines.map(function (l) { return { description: l.desc, sku: l.sku, qty: l.qty, unitCostCents: l.unitCostCents, markupPct: l.markupPct }; }),
-      discountPctOfCost: d.pricing.discountPctOfCost, labor: asmLabor(d), gaPct: d.pricing.gaPct, taxPct: d.pricing.taxPct });
+    return Q.priceHouse({ lines: m.lines.map(function (l) { return { description: l.desc, sku: l.sku, qty: l.qty, unitCostCents: l.unitCostCents, markupPct: num(l.markupPct) }; }),
+      discountPctOfCost: num(d.pricing.discountPctOfCost), labor: asmLabor(d), gaPct: num(d.pricing.gaPct), taxPct: num(d.pricing.taxPct) });
   }
   function orderTotals(d) {
     var t = { itemized: 0, tax: 0, cost: 0, homes: 0, ok: true };
@@ -435,7 +436,7 @@
     return 'FM-' + yymm + '-' + ('00' + (max ? max + 1 : 101)).slice(-3);
   }
   function createJob(c, d) {
-    var t = orderTotals(d), code = nextCode(c), plan = d.pricing.plan, amts = K.invoiceAmounts(t.total, plan), rules = planRules(d.pricing), dues = K.defaultDueDates(c.TODAY, d.install, plan, rules).map(function (x) { return x || c.TODAY; });
+    var t = orderTotals(d), code = nextCode(c), plan = d.pricing.plan.map(function (p) { return num(p) || 0; }), amts = K.invoiceAmounts(t.total, plan), rules = planRules(d.pricing), dues = K.defaultDueDates(c.TODAY, d.install, plan, rules).map(function (x) { return x || c.TODAY; });
     var cust = d.customer === '__new' ? d.newCustomer.trim() : d.customer;
     var houses = [];
     if (d.kind === 'builder') d.models.forEach(function (m) { var p = priceModel(d, m); for (var k = 1; k <= m.qty; k++) houses.push({ jobCode: code + '-' + (houses.length + 1), name: m.name + ' ' + k, model: m.name, color: COLORS[suffix((m.lines[0] || {}).sku)] || '', lines: m.lines.length, totalCents: p.summary.totalCents, address: A.format(d.addr) }); });
@@ -444,7 +445,7 @@
       contacts: { signer: d.signer.trim(), buyerEmail: d.email.trim() }, source: { system: 'phase2' }, stage: 'quote', installAddress: A.format(d.addr), installAddr: JSON.parse(JSON.stringify(d.addr)),
       invoices: plan.map(function (p, i) { return { id: code + '-inv' + (i + 1), label: invoiceLabel(d.pricing, i), role: i === 0 ? 'deposit' : 'progress', changeOrderId: null, dueDate: dues[i], dueRule: rules[i], amountCents: amts[i], status: 'open', payments: [] }; }),
       taxCents: t.tax, costCents: t.cost, absorbedCents: 0, documents: [], fmSigner: null, esign: { state: 'none' }, contractedOn: null, referredBy: d.referredBy || null,
-      pricing: { markupPct: d.pricing.markupPct, discountPctOfCost: d.pricing.discountPctOfCost, gaPct: d.pricing.gaPct, taxPct: d.pricing.taxPct, assemblyCents: asmCents(d), assemblyHours: asmHours(d), assemblyRateCents: asmRate(d),
+      pricing: { markupPct: num(d.pricing.markupPct), discountPctOfCost: num(d.pricing.discountPctOfCost), gaPct: num(d.pricing.gaPct), taxPct: num(d.pricing.taxPct), assemblyCents: asmCents(d), assemblyHours: asmHours(d), assemblyRateCents: asmRate(d),
         plan: plan.slice(), planNames: planStages(d.pricing).map(function (x) { return x.name; }), planMode: d.pricing.planMode === 'custom' ? 'custom' : 'preset', planRules: rules, copiedFrom: d.copiedFrom || null },
       models: d.models.map(function (m) { return { name: d.kind === 'single' ? d.project.trim() : m.name.trim(), qty: d.kind === 'single' ? 1 : m.qty, lines: JSON.parse(JSON.stringify(m.lines)) }; }),
       bid: d.bid ? { bidCents: toCents(d.bidAmount), itemizedCents: t.itemized } : null };
@@ -1244,10 +1245,10 @@
     if (el.dataset.npm) { d = loadDraft(c); var m = d.models[+el.dataset.i]; m[el.dataset.npm] = el.dataset.npm === 'qty' ? Math.max(0, parseInt(el.value, 10) || 0) : el.value; saveDraft(c); return; }
     if (el.dataset.npaddr) { d = loadDraft(c); d.addr[el.dataset.npaddr] = el.value; d.address = A.format(d.addr); saveDraft(c); return; }
     if (el.dataset.npplanname) { d = loadDraft(c); d.pricing.planNames[+el.dataset.npplanname] = el.value; saveDraft(c); return; }
-    if (el.dataset.npplanpct) { d = loadDraft(c); d.pricing.plan[+el.dataset.npplanpct] = num(el.value) || 0; saveDraft(c); return; }
-    if (el.dataset.npp) { d = loadDraft(c); d.pricing[el.dataset.npp] = /^assembly/.test(el.dataset.npp) ? el.value : num(el.value); if (el.dataset.npp === 'markupPct') reapply(d); saveDraft(c); refreshLater(c); return; }
+    if (el.dataset.npplanpct) { d = loadDraft(c); d.pricing.plan[+el.dataset.npplanpct] = el.value; saveDraft(c); return; }
+    if (el.dataset.npp) { d = loadDraft(c); d.pricing[el.dataset.npp] = el.value; if (el.dataset.npp === 'markupPct') reapply(d); saveDraft(c); refreshLater(c); return; }
     if (el.dataset.nppman) { d = loadDraft(c); var pm = el.dataset.nppman.split(':'), pmm = d.models[+pm[0]]; if (pmm && pmm.pending) { pmm.pending.manual = pmm.pending.manual || {}; pmm.pending.manual[pm[1]] = el.value; } saveDraft(c); return; }
-    if (el.dataset.npline) { d = loadDraft(c); var ix = el.dataset.npline.split(':'), ln = d.models[+ix[0]].lines[+ix[1]]; ln.markupPct = num(el.value); ln.edited = true; saveDraft(c); refreshLater(c); return; }
+    if (el.dataset.npline) { d = loadDraft(c); var ix = el.dataset.npline.split(':'), ln = d.models[+ix[0]].lines[+ix[1]]; ln.markupPct = el.value; ln.edited = true; saveDraft(c); refreshLater(c); return; }
     if (el.hasAttribute('data-copastetext') && c.ui.co && c.ui.co.paste) { c.ui.co.paste.text = el.value; return; }
     if (el.dataset.cof && c.ui.co) { c.ui.co[el.dataset.cof] = el.value; return; }
     if (el.dataset.coadd && c.ui.co && c.ui.co.addForm) { var AF = c.ui.co.addForm; AF[el.dataset.coadd] = el.value; if (el.dataset.coadd === 'sku') fillFromSku(c, AF, el.value); return; }
