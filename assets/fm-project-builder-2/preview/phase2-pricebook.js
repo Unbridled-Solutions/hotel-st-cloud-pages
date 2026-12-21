@@ -45,17 +45,17 @@
     }).join('');
 
     var skus = Object.keys(b.skus).sort(), atCost = L.atCost.filter(function (k) { return !b.skus[k]; });
-    var special = '<div class="fmp1-card p2-pad"><h2 class="fmp1-h pb-h">Special SKUs</h2><p class="p2-small fmp1-muted">A SKU here keeps its own markup, whatever its kind. Enter it without the color (PWB18K, not PWB18K-VDH).</p>' +
-      (skus.length ? '<div class="fmp1-table-wrap"><table class="fmp1-table p2-table"><thead><tr><th>SKU</th><th class="r">Markup %</th><th>Note</th><th></th></tr></thead><tbody>' + skus.map(function (k) {
+    var special = '<div class="fmp1-card p2-pad"><h2 class="fmp1-h pb-h">Items with their own markup</h2><p class="p2-small fmp1-muted">An item code (SKU, the manufacturer\'s part number) listed here keeps its own markup, whatever its kind. Enter it without the color (PWB18K, not PWB18K-VDH).</p>' +
+      (skus.length ? '<div class="fmp1-table-wrap"><table class="fmp1-table p2-table"><thead><tr><th>Item code (SKU)</th><th class="r">Markup %</th><th>Note</th><th></th></tr></thead><tbody>' + skus.map(function (k) {
         return '<tr><td class="fmp1-code">' + esc(k) + '</td><td class="r">' + b.skus[k].markupPct + '%</td><td class="p2-small">' + esc(b.skus[k].note || '') + '</td><td>' + (can ? '<button class="p2-linkbtn" data-pbskurm="' + esc(k) + '">Remove</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="p2-small fmp1-faint">None yet.</p>') +
       (atCost.length && can ? '<p class="p2-small">Sold at cost on past jobs: ' + atCost.map(function (k) { return '<button class="p2-linkbtn" data-pbatcost="' + esc(k) + '">' + esc(k) + ' at 0%</button>'; }).join(' ') + '</p>' : '') +
-      (can ? '<div class="p2-form"><label class="p2-fld"><span>SKU</span><input class="fmp1-input" data-pbf="sku" value="' + esc(u.sku) + '" placeholder="PWB18K"></label><label class="p2-fld" style="max-width:120px"><span>Markup %</span><input class="fmp1-input" inputmode="decimal" data-pbf="mk" value="' + esc(u.mk) + '"></label>' +
-        '<label class="p2-fld" style="flex:1"><span>Note (optional)</span><input class="fmp1-input" data-pbf="note" value="' + esc(u.note) + '" placeholder="Sold at cost"></label><button class="fmp1-btn" data-pbskuadd>Add SKU</button></div>' : '') + '</div>';
+      (can ? '<div class="p2-form"><label class="p2-fld"><span>Item code (SKU)</span><input class="fmp1-input" data-pbf="sku" value="' + esc(u.sku) + '" placeholder="PWB18K"></label><label class="p2-fld" style="max-width:120px"><span>Markup %</span><input class="fmp1-input" inputmode="decimal" data-pbf="mk" value="' + esc(u.mk) + '"></label>' +
+        '<label class="p2-fld" style="flex:1"><span>Note (optional)</span><input class="fmp1-input" data-pbf="note" value="' + esc(u.note) + '" placeholder="Sold at cost"></label><button class="fmp1-btn" data-pbskuadd>Add item</button></div>' : '') + '</div>';
 
     var msg = (u.err ? '<p class="p2-small" role="alert" style="color:var(--fmp1-alert-ink)">' + esc(u.err) + '</p>' : '') + (u.msg ? '<p class="p2-small p2-ok" role="status">' + esc(u.msg) + '</p>' : '');
     var who = b.updatedBy ? '<p class="p2-small fmp1-faint">Last changed by ' + esc(b.updatedBy) + (b.updatedAt ? ' on ' + c.longDate(String(b.updatedAt).slice(0, 10)) : '') + '. Every change is in the activity log.</p>' : '';
     return head + note + msg + (can ? '' : '<p class="p2-small fmp1-muted">Only someone with Full access can change the price book.</p>') + margins +
-      '<div class="fmp1-card p2-pad"><h2 class="fmp1-h pb-h">Markup by kind</h2><p class="p2-small fmp1-muted">The kind comes from the SKU. Margin is at the usual ' + d + '% manufacturer discount, before G&amp;A.</p>' + groups + '</div>' + special + who;
+      '<div class="fmp1-card p2-pad"><h2 class="fmp1-h pb-h">Markup by kind</h2><p class="p2-small fmp1-muted">The kind comes from the item code (SKU). Margin is at the usual ' + d + '% manufacturer discount, before overhead (G&amp;A, the shop\'s general costs).</p>' + groups + '</div>' + special + who;
   }
 
   function save(c, ch) {
@@ -91,10 +91,7 @@
     if (el.hasAttribute('data-pbm')) return save(c, { minMarginPct: el.value });
     return input(c, e);
   }
-  function progress(c) {
-    if (!PB || !PB.book || !PB.progress) return { done: 0, all: 0, complete: true };
-    return PB.progress(PB.book(saved(c)));
-  }
+  function progress(c) { return PB.progress(PB.book(saved(c))); }
 
   window.P2PriceBook = { page: page, click: click, input: input, change: change, saved: saved, progress: progress, pastSets: pastSets };
   if (window.P2) window.P2.render();

@@ -102,7 +102,8 @@
   function payLine(inv) {
     var p = (inv.payments || [])[0];
     if (!p) return null;
-    return longDate(p.date) + (p.reference ? ' · Check ' + esc(p.reference) : ' · <span class="missing">no check number recorded</span>');
+    var chk = ['card', 'ach', 'cash'].indexOf(p.method) < 0;   // 2.20.0 (item 22): a card payment never shows "no check number"
+    return longDate(p.date) + (p.reference ? ' · ' + (chk ? 'Check ' : p.method === 'card' ? 'Card ' : 'Ref. ') + esc(p.reference) : chk ? ' · <span class="missing">no check number recorded</span>' : '');
   }
 
   /* One invoice. opts: { today, logoBase, index, count } */

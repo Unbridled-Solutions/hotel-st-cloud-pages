@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   var FM = window.FMPhase1, Q = window.FMQuote, D = window.FMDocs, K = window.FMContract, CO = window.FMChangeOrder, A = window.FMAddress;
-  var W = window.FM_WILLOW_ORDER, B = window.FM_BRADDY_ORDER;
+  var W = window.FM_WILLOW_ORDER, B = window.FM_BRADDY_ORDER, STD = window.FMStore;   // STD: the project-draft helpers (2.20.0)
   /* Company defaults for a new job. Assembly is hours × an hourly rate per home: the rate starts at $20.50, the hours are
      entered on every job (owner, Oct 2026). */
   var DEFAULTS = { markupPct: 35, discountPctOfCost: 12, gaPct: 2, taxPct: 7.9, assemblyRate: '20.50', assemblyHours: '', plan: [50, 50], planNames: ['Deposit', 'At delivery'], planMode: '0', atCost: true };
@@ -70,7 +70,8 @@
   }
   function loadDraft(c) {
     if (c.ui.draft) return c.ui.draft;
-    try { var s = window.localStorage.getItem(DRAFT_KEY); if (s) { c.ui.draft = migrate(JSON.parse(s)); return c.ui.draft; } } catch (e) { /* none */ }
+    if (c.ui.referralFrom) { shelve(c); c.ui.npOpen = true; }   // 2.20.0: a referral never replaces someone's unfinished draft
+    else { var loc = readLocal(); if (loc) { c.ui.draft = loc; return c.ui.draft; } }
     c.ui.draft = blankDraft(c);
     if (c.ui.referralFrom) { c.ui.draft.customer = "__new"; c.ui.draft.newCustomer = c.ui.referralFrom.name; c.ui.draft.referredBy = { jobCode: c.ui.referralFrom.from, customer: c.ui.referralFrom.customer }; c.ui.referralFrom = null; saveDraft(c); }   // a referral from close-out (HANDOFF §42)
     return c.ui.draft;
@@ -87,6 +88,68 @@
   }
   function saveDraft(c) { try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify(c.ui.draft)); } catch (e) { /* keep in memory */ } }
   function clearDraft(c) { c.ui.draft = null; try { window.localStorage.removeItem(DRAFT_KEY); } catch (e) { /* ignore */ } }
+  function readLocal() { try { var s = window.localStorage.getItem(DRAFT_KEY); return s ? migrate(JSON.parse(s)) : null; } catch (e) { return null; } }
+
+  /* ===== Project drafts (2.20.0, FIX-PLAN item 31, HANDOFF §56) =====
+     The form being filled in is still kept in this browser as you type (fm_phase2_draft), so nothing typed is lost. The shared list
+     of drafts lives in the store (store.projectDrafts), so everyone sees every draft, labeled with who started it. The form goes into
+     that list on Save as draft, on Next / Back / a step, and when someone leaves New project. Drafts stay until deleted. */
+  var SAVED_NOTE = 'Saved as a draft. Pick it up from New project.';
+  function canShare(c) { return !!(c.store && c.store.saveProjectDraft && STD && STD.draftName); }
+  /* put the form into the shared list and keep working on it; returns the saved draft or null */
+  function syncDraft(c) {
+    var d = c.ui.draft; if (!d || !draftHasWork(d) || !canShare(c)) return null;
+    var r = c.store.saveProjectDraft(d, c.me().name); if (!r.ok) return null;
+    ['draftId', 'startedBy', 'startedAt', 'updatedBy', 'updatedAt'].forEach(function (k) { d[k] = r.draft[k]; });
+    saveDraft(c); return r.draft;
+  }
+  /* put the form (or the one left in this browser) into the shared list and clear it here; returns the saved draft or null */
+  function shelve(c) {
+    if (!c.ui.draft) c.ui.draft = readLocal();
+    var saved = syncDraft(c);
+    if (saved || (c.ui.draft && !draftHasWork(c.ui.draft))) clearDraft(c);
+    return saved;
+  }
+  /* start the form from something (a duplicate, a template, a site visit) without replacing anyone's unfinished draft */
+  function begin(c, d) {
+    var was = shelve(c);
+    c.ui.draft = d; c.ui.npOpen = true; saveDraft(c);
+    if (was) d.note = (d.note ? d.note + ' ' : '') + 'The draft you had open (' + STD.draftName(was) + ') is saved under Project drafts on New project.';
+    return d;
+  }
+  /* leaving New project (the app calls this on every page change away from it): keep the draft and say so */
+  function leave(c) {
+    c.ui.npOpen = false; c.ui.npDel = null; c.ui.npNote = null;
+    if (!c.ui.draft) c.ui.draft = readLocal();
+    if (!c.ui.draft || !draftHasWork(c.ui.draft)) { clearDraft(c); return null; }
+    var saved = shelve(c);
+    if (saved) c.ui.flash = { kind: 'good', text: SAVED_NOTE + ' (' + STD.draftName(saved) + ')' };
+    return saved;
+  }
+  function when(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso); if (isNaN(d)) return '—';
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  }
+  function renderDrafts(c, list) {
+    var esc = c.esc, del = c.ui.npDel;
+    var rows = list.map(function (rec) {
+      var s = STD.draftSummary(rec);
+      if (del === s.id) return '<tr><td colspan="6"><div class="fmp1-note fmp1-note--alert p2-between" role="alert" style="align-items:center"><span>Delete the draft <b>' + esc(STD.draftName(rec)) + '</b>, started by ' + esc(s.startedBy) + '? This can\'t be undone.</span>' +
+        '<span class="p2-row"><button class="fmp1-btn fmp1-btn--primary" data-npddelyes="' + esc(s.id) + '">Delete draft</button><button class="fmp1-btn fmp1-btn--quiet" data-npddelno>Keep it</button></span></div></td></tr>';
+      return '<tr><td><b>' + (s.customer ? esc(s.customer) : '<span class="fmp1-faint">No customer yet</span>') + '</b></td><td>' + (s.project ? esc(s.project) : '<span class="fmp1-faint">No name yet</span>') + '</td>' +
+        '<td>' + esc(s.startedBy) + '<br><span class="p2-small fmp1-faint">' + esc(when(s.startedAt)) + '</span></td>' +
+        '<td class="p2-small">' + esc(when(s.updatedAt)) + (s.updatedBy !== s.startedBy ? '<br><span class="fmp1-faint">by ' + esc(s.updatedBy) + '</span>' : '') + '</td>' +
+        '<td class="p2-small">' + esc(s.progress) + '</td>' +
+        '<td class="r"><span class="p2-row" style="justify-content:flex-end"><button class="fmp1-btn fmp1-btn--primary" data-npdcont="' + esc(s.id) + '">Continue</button><button class="fmp1-btn fmp1-btn--quiet" data-npddel="' + esc(s.id) + '">Delete</button></span></td></tr>';
+    }).join('');
+    var note = c.ui.npNote ? '<div class="fmp1-note fmp1-note--' + c.ui.npNote.kind + '" role="status">' + esc(c.ui.npNote.text) + '</div>' : '';
+    return '<div class="p2-np"><div class="p2-between"><div><h1 class="fmp1-h p2-h1">New project</h1><p class="p2-sub">Pick up a draft where someone left off, or start a blank project.</p></div>' +
+      '<button class="fmp1-btn fmp1-btn--primary" data-npblank>Start a blank project</button></div>' + note +
+      '<h2 class="fmp1-h" style="font-size:20px;margin-top:18px">Project drafts</h2>' +
+      '<p class="p2-small fmp1-faint">Everyone sees every draft. A draft stays here until someone continues it into a project or deletes it, and it never counts in the Dashboard, Pipeline or any total.</p>' +
+      '<div class="fmp1-card"><table class="p2-table"><thead><tr><th>Customer</th><th>Project</th><th>Started by</th><th>Last saved</th><th>How far</th><th class="r"><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+  }
 
   function draftHasWork(d) { return !!(d && (d.customer || d.project || d.models.some(function (m) { return m.lines.length; }))); }
   /* A new draft from an existing job: customer, contacts, homes, cabinet lines (after change orders), pricing and the drawings.
@@ -119,7 +182,7 @@
     d.note = 'Copied from ' + j.jobCode + ' · ' + j.customer + ': customer, ' + (builder ? d.models.length + ' models, ' : '') + d.models.reduce(function (t, m) { return t + m.lines.length; }, 0) + ' cabinet lines (with change orders), pricing' +
       (nRooms ? ' and ' + nRooms + ' room' + (nRooms === 1 ? '' : 's') + ' of drawings' : '') + '. Add more cabinets from another supplier PDF below, then check every step. The address and install date start blank.' + (flatAsm ? ' The original used a flat assembly amount (' + c.money(p.assemblyCents) + ' per home); enter the assembly hours on the Price step.' : '') +
       (!j.source || j.source.system !== 'phase2' ? ' This job was priced in the old tool, so the new total uses today\'s corrected quote math and can differ from the original.' : '');
-    c.ui.draft = d; saveDraft(c);
+    begin(c, d);
   }
   /* confirm before replacing an unfinished draft (shown in the job header) */
   function dupConfirm(c, j) {
@@ -153,7 +216,14 @@
   }
   /* New Project from a customer's profile, with or without one of their templates (homes, models and house counts, cabinets, drawings).
      Pricing is not part of a template: the draft starts at the company defaults (owner rule: pricing is set per job). */
-  function fromTemplate(c, cust, tpl) {
+  /* 2.20.0 (item 22): a finalized change order is "Ready to sign" until it actually goes out; "sent" only once it has */
+  function coStatusLabel(co) {
+    if (co.status !== 'sent') return co.status;
+    if (co.kind === 'outside') return 'signed outside';
+    var es = co.esign || {}, q = es.request;
+    return (q && q.status === 'out') || es.sentOn ? 'out for signature' : 'ready to sign';
+  }
+  function fromTemplate(c, cust, tpl, inPlace) {
     var CU = window.FMCustomers, EL = window.FMElev, d = blankDraft(c), sg = CU.signer(cust), site = (cust.addresses || []).filter(function (a) { return a.kind === 'site' && a.line; })[0];
     d.customer = customers(c).indexOf(cust.name) > -1 ? cust.name : '__new'; if (d.customer === '__new') d.newCustomer = cust.name;
     d.signer = sg ? sg.name : ''; d.email = sg ? (sg.email || '') : ''; d.addr = site ? A.from(site) : A.blank(); d.address = A.format(d.addr); d.customerId = cust.id;
@@ -170,7 +240,8 @@
       d.note = 'From the template "' + tpl.name + '" for ' + cust.name + ': ' + CU.summary(tpl) + '. Signer, email and site come from their profile. Pricing starts at the company defaults; to use this customer\'s usual numbers, pick one of their jobs in "Copy from a past job" on the Price step.' +
         (tpl.costsAsOf ? ' Supplier costs are as of ' + c.longDate(tpl.costsAsOf) + '; add or replace a supplier PDF on the Cabinets step to refresh them.' : '');
     } else d.note = 'New project for ' + cust.name + ': signer, email and site come from their profile.';
-    c.ui.draft = d; saveDraft(c);
+    if (inPlace && c.ui.draft) { ['draftId', 'startedBy', 'startedAt'].forEach(function (k) { if (c.ui.draft[k]) d[k] = c.ui.draft[k]; }); c.ui.draft = d; saveDraft(c); }
+    else begin(c, d);
   }
   /* What has to be there to create the project, step by step. Owner, Nov 21: only the customer and a project name are needed
      to start, so an estimate or a design can get going before every detail is known. The signer, their email, the address
@@ -216,8 +287,14 @@
   var NP_STEPS = ['Customer', 'Homes', 'Cabinets', 'Price', 'Review'];
 
   function renderNew(c) {
+    if (!c.ui.npOpen && canShare(c)) {   // 2.20.0: New project opens on the drafts list when there are any
+      if (c.ui.referralFrom) loadDraft(c);
+      else { shelve(c); var list = c.store.projectDrafts(); if (list.length) return renderDrafts(c, list); c.ui.npOpen = true; }
+    }
     var d = loadDraft(c), esc = c.esc, $f = c.money, t = orderTotals(d);
-    var rail = '<nav class="p2-tabs" aria-label="New project steps">' + NP_STEPS.map(function (s, i) {
+    /* 2.20.0: "Draft deleted" still shows when that was the last draft and the blank form opens */
+    var said = c.ui.npNote ? '<div class="fmp1-note fmp1-note--' + c.ui.npNote.kind + '" role="status">' + esc(c.ui.npNote.text) + '</div>' : ''; c.ui.npNote = null;
+    var rail = said + '<nav class="p2-tabs" aria-label="New project steps">' + NP_STEPS.map(function (s, i) {
       if (i === 3 && d.noSkus) return '<span class="np-skip" title="No SKUs yet, so there\'s nothing to price">4. Price · after the SKUs</span>';
       if (i === 2 && d.noSkus) s = 'Cabinets or design';
       var done = i < d.step && !stepErrors(c, d, i).length, later = i <= d.step && laterItems(c, d).filter(function (x) { return x.step === i; }).length;
@@ -226,12 +303,14 @@
     }).join('') + '</nav>';
     var body = [npCustomer, npHomes, npCabinets, npPrice, npReview][d.step](c, d);
     var errs = d.errors && d.errors.length ? '<div class="fmp1-note fmp1-note--alert p2-small" role="alert"><ul class="p2-errs">' + d.errors.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : '';
-    var foot = '<div class="p2-between"><span class="p2-row"><button class="fmp1-btn fmp1-btn--quiet" data-npback' + (d.step ? '' : ' disabled') + '>Back</button><button class="fmp1-btn fmp1-btn--quiet" data-npdiscard>Discard draft</button></span>' +
+    var foot = '<div class="p2-between"><span class="p2-row"><button class="fmp1-btn fmp1-btn--quiet" data-npback' + (d.step ? '' : ' disabled') + '>Back</button>' + (draftHasWork(d) ? '<button class="fmp1-btn" data-npsave>Save as draft</button><button class="fmp1-btn fmp1-btn--quiet" data-npdiscard>Delete draft</button>' : '') + '</span>' +
       (d.step < 4 ? '<button class="fmp1-btn fmp1-btn--primary" data-npnext>Next</button>' : '<button class="fmp1-btn fmp1-btn--primary" data-npcreate>Create project</button>') + '</div>';
     var side = '<div class="fmp1-card p2-pad"><span class="fmp1-eyebrow">Live total</span><span class="p2-bignum">' + (d.noSkus ? 'Not priced yet' : t.ok ? $f(t.total) : '—') + '</span>' +
-      '<span class="p2-small fmp1-faint">' + (d.kind === 'single' ? 'One home' : t.homes + ' homes') + (d.bid ? ' · agreed bid' : '') + ' · draft saves as you go</span></div>';
+      '<span class="p2-small fmp1-faint">' + (d.kind === 'single' ? 'One home' : t.homes + ' homes') + (d.bid ? ' · agreed bid' : '') + ' · ' + (d.updatedAt ? 'draft saved ' + esc(when(d.updatedAt)) : 'not saved as a draft yet') + '</span></div>';
     var note = d.note ? '<div class="fmp1-note fmp1-note--info p2-small p2-between" style="align-items:flex-start"><span>' + esc(d.note) + '</span><button class="p2-linkbtn p2-small" data-npnoteclose aria-label="Close this note">✕</button></div>' : '';
-    return '<div class="p2-np"><div class="p2-between"><div><h1 class="fmp1-h p2-h1">New project</h1><p class="p2-sub">Only the customer and a project name are needed to start. Anything else can wait until the contract; leave any time and the draft is kept.</p></div>' + side + '</div>' + rail + note + errs +
+    if (c.ui.npDel === 'open') note += '<div class="fmp1-note fmp1-note--alert p2-between" role="alert" style="align-items:center"><span>Delete this draft' + (draftHasWork(d) ? ' (' + esc(STD.draftName(d)) + ')' : '') + '? Everything typed in it goes. This can\'t be undone.</span>' +
+      '<span class="p2-row"><button class="fmp1-btn fmp1-btn--primary" data-npdiscardyes>Delete draft</button><button class="fmp1-btn fmp1-btn--quiet" data-npdiscardno>Keep it</button></span></div>';
+    return '<div class="p2-np"><div class="p2-between"><div><h1 class="fmp1-h p2-h1">New project</h1><p class="p2-sub">Only the customer and a project name are needed to start. Anything else can wait until the contract; leave any time and it\'s saved as a draft for anyone to pick up.</p></div>' + side + '</div>' + rail + note + errs +
       '<div class="fmp1-card p2-pad">' + body + '</div>' + foot + '</div>';
   }
   function fld(label, attrs, val, type) { return '<label class="p2-fld"><span>' + label + '</span><input class="fmp1-input" ' + attrs + (type ? ' type="' + type + '"' : '') + ' value="' + String(val == null ? '' : val).replace(/"/g, '&quot;') + '"></label>'; }
@@ -728,7 +807,7 @@
     if (ui.coWd && ui.coWd.id === co.id) form = '<div class="p2-form" data-coform>' + fld('Why it\'s withdrawn', 'data-cowdr data-autofocus', ui.coWd.reason) + '<button class="fmp1-btn fmp1-btn--primary" data-cowdsave>Withdraw</button><button class="fmp1-btn fmp1-btn--quiet" data-cowdcancel>Cancel</button>' +
       (ui.coWd.error ? '<span class="p2-small" role="alert" style="color:var(--fmp1-alert-ink);flex-basis:100%">' + esc(ui.coWd.error) + '</span>' : '') + '</div>';
     var docs = c.docRows(j, { packet: false, changeOrder: co.number });
-    return '<li style="flex-direction:column;align-items:stretch"' + (co.status === 'withdrawn' ? ' class="p2-co-wd"' : '') + '><div class="p2-between"><b>Change order ' + co.number + (co.kind === 'courtesy' ? ' · courtesy' : co.kind === 'notice' ? ' · no change to the contract' : co.kind === 'outside' ? ' · signed outside the tool' + (co.amountCents < 0 ? ' · credit' : '') : co.amountCents < 0 ? ' · credit' : '') + '</b><span class="p2-row"><span class="fmp1-pill ' + (CO_TONE[co.status] || '') + '">' + esc(co.status) + '</span><b>' + $f(co.amountCents || 0) + '</b></span></div>' +
+    return '<li style="flex-direction:column;align-items:stretch"' + (co.status === 'withdrawn' ? ' class="p2-co-wd"' : '') + '><div class="p2-between"><b>Change order ' + co.number + (co.kind === 'courtesy' ? ' · courtesy' : co.kind === 'notice' ? ' · no change to the contract' : co.kind === 'outside' ? ' · signed outside the tool' + (co.amountCents < 0 ? ' · credit' : '') : co.amountCents < 0 ? ' · credit' : '') + '</b><span class="p2-row"><span class="fmp1-pill ' + (CO_TONE[co.status] || '') + '">' + esc(coStatusLabel(co)) + '</span><b>' + $f(co.amountCents || 0) + '</b></span></div>' +
       '<span class="p2-small fmp1-muted">' + c.longDate(co.date) + ' · ' + esc(co.reason || '') + (co.note ? ': ' + esc(co.note) : '') + (appliesTo(j, co) ? ' · <b>' + esc(appliesTo(j, co)) + '</b>' : '') + '</span>' + (moves ? (moves.split(' · ').length > 4 ? '<details class="p2-small co-moves"><summary>' + moves.split(' · ').length + ' changes to the order</summary>' + moves + '</details>' : '<span class="p2-small">' + moves + '</span>') : '') +
       (co.newDeliveryDate ? '<span class="p2-small">New delivery date ' + c.longDate(co.newDeliveryDate) + (co.status === 'sent' || co.status === 'pending approval' ? ' (applies once it goes through)' : '') + '</span>' : '') +
       (own ? '<span class="p2-small fmp1-faint">Priced with ' + own + (co.differsFromJob && co.differsFromJob.length || co.source ? ' (its own settings)' : '') + (co.priced && co.priced.printed ? '. Numbers as printed on the executed PDF.' : '') + '</span>' : '') +
@@ -1087,26 +1166,49 @@
     var r = location.hash.replace(/^#\/?/, '').split('/'), j = r[0] === 'job' ? c.store.job(decodeURIComponent(r[1])) : null, d;
     // Duplicate this project into a new draft
     if (j && (t.hasAttribute('data-dup') || t.hasAttribute('data-dupyes'))) {
-      if (t.hasAttribute('data-dup') && draftHasWork(loadDraft(c))) { c.ui.dupAsk = j.jobCode; c.render(); return true; }
-      c.ui.dupAsk = null; duplicateJob(c, j); c.go('#/new'); return true;
+      c.ui.dupAsk = null; duplicateJob(c, j); c.go('#/new'); return true;   // 2.20.0: an unfinished draft is saved to Project drafts, never replaced
     }
     if (j && t.hasAttribute('data-dupno')) { c.ui.dupAsk = null; c.render(); return true; }
     // New project
     if (r[0] === 'new') {
+      /* the drafts list (2.20.0) */
+      if (t.hasAttribute('data-npblank')) { shelve(c); c.ui.draft = blankDraft(c); c.ui.npOpen = true; c.ui.npNote = null; c.ui.npDel = null; saveDraft(c); c.render(); return true; }
+      if (t.dataset.npdcont) {
+        var rec = c.store.projectDraft(t.dataset.npdcont);
+        if (!rec) { c.ui.npNote = { kind: 'alert', text: 'That draft is gone; someone may have just continued or deleted it.' }; c.render(); return true; }
+        shelve(c); c.ui.draft = migrate(JSON.parse(JSON.stringify(rec))); c.ui.draft.errors = []; c.ui.npOpen = true; c.ui.npNote = null; c.ui.npDel = null; saveDraft(c); c.render(); return true;
+      }
+      if (t.dataset.npddel) { c.ui.npDel = t.dataset.npddel; c.ui.npNote = null; c.render(); return true; }
+      if (t.hasAttribute('data-npddelno')) { c.ui.npDel = null; c.render(); return true; }
+      if (t.dataset.npddelyes) {
+        var rr = c.store.removeProjectDraft(t.dataset.npddelyes, 'deleted', c.me().name);
+        c.ui.npDel = null; c.ui.npNote = rr.ok ? { kind: 'good', text: 'Draft deleted: ' + STD.draftName(rr.draft) + '.' } : { kind: 'alert', text: rr.error };
+        c.render(); return true;
+      }
       d = loadDraft(c);
-      if (t.dataset.npstep) { d.step = +t.dataset.npstep; if (d.step === 3 && d.noSkus) d.step = 4; d.errors = []; saveDraft(c); c.render(); return true; }
-      if (t.hasAttribute('data-npnext')) { var e = stepErrors(c, d, d.step); d.errors = e; if (!e.length) d.step += d.step === 2 && d.noSkus ? 2 : 1; saveDraft(c); c.render(); return true; }   // a sketch or design has nothing to price yet
-      if (t.hasAttribute('data-npback')) { d.step = Math.max(0, d.step - (d.step === 4 && d.noSkus ? 2 : 1)); d.errors = []; saveDraft(c); c.render(); return true; }
+      if (t.hasAttribute('data-npsave')) {   // 2.20.0: Save as draft, then back to the list with the confirmation
+        var sv = syncDraft(c);
+        if (!sv) { d.errors = [canShare(c) ? 'Add the customer or a project name, then save it as a draft.' : 'Drafts can\'t be saved right now. What you typed is kept in this browser.']; c.render(); return true; }
+        clearDraft(c); c.ui.npOpen = false; c.ui.npNote = { kind: 'good', text: SAVED_NOTE + ' (' + STD.draftName(sv) + ')' }; c.render(); window.scrollTo(0, 0); return true;
+      }
+      if (t.dataset.npstep) { d.step = +t.dataset.npstep; if (d.step === 3 && d.noSkus) d.step = 4; d.errors = []; saveDraft(c); syncDraft(c); c.render(); return true; }
+      if (t.hasAttribute('data-npnext')) { var e = stepErrors(c, d, d.step); d.errors = e; if (!e.length) d.step += d.step === 2 && d.noSkus ? 2 : 1; saveDraft(c); syncDraft(c); c.render(); return true; }   // a sketch or design has nothing to price yet
+      if (t.hasAttribute('data-npback')) { d.step = Math.max(0, d.step - (d.step === 4 && d.noSkus ? 2 : 1)); d.errors = []; saveDraft(c); syncDraft(c); c.render(); return true; }
       if (t.dataset.npway) {
         var wv = t.dataset.npway; d.noSkus = wv === 'sketch' || wv === 'design'; d.wantDesign = wv === 'design'; d.wantOrder = wv === 'order'; if (wv !== 'design') d.fromDesign = ''; if (wv !== 'order') d.fromOrder = '';
         if (wv !== 'design' && d.elevationsFrom === 'design') { d.elevations = null; d.elevationsFrom = ''; }
         d.errors = []; saveDraft(c); c.render(); return true;
       }
-      if (t.hasAttribute('data-npdiscard')) { clearDraft(c); c.render(); return true; }
+      if (t.hasAttribute('data-npdiscard')) { c.ui.npDel = 'open'; c.render(); return true; }
+      if (t.hasAttribute('data-npdiscardno')) { c.ui.npDel = null; c.render(); return true; }
+      if (t.hasAttribute('data-npdiscardyes')) {
+        if (d.draftId && canShare(c)) c.store.removeProjectDraft(d.draftId, 'deleted', c.me().name);
+        var nm = STD.draftName(d); clearDraft(c); c.ui.npDel = null; c.ui.npOpen = false; c.ui.npNote = { kind: 'good', text: 'Draft deleted: ' + nm + '.' }; c.render(); return true;
+      }
       if (t.hasAttribute('data-npnoteclose')) { d.note = ''; saveDraft(c); c.render(); return true; }
       if (t.dataset.nptpl && window.P2Customers) {
         var tc = window.P2Customers.byName(c, d.customer), tp = tc && tc.templates.filter(function (x) { return x.id === t.dataset.nptpl; })[0];
-        if (tp) { var keep = { project: d.project, signer: d.signer, email: d.email }, keepAddr = A.isBlank(d.addr) ? null : d.addr; fromTemplate(c, tc, tp); var nd = c.ui.draft;
+        if (tp) { var keep = { project: d.project, signer: d.signer, email: d.email }, keepAddr = A.isBlank(d.addr) ? null : d.addr; fromTemplate(c, tc, tp, true); var nd = c.ui.draft;
           Object.keys(keep).forEach(function (k) { if (keep[k]) nd[k] = keep[k]; }); if (keepAddr) { nd.addr = keepAddr; nd.address = A.format(keepAddr); } saveDraft(c); }
         c.render(); return true;
       }
@@ -1148,7 +1250,8 @@
         if (d.fromTemplate) c.store.update(res.job.jobCode, function (x) { return x; }, 'Started from a customer template' + (d.project ? ' ("' + d.project + '")' : '') + '.', c.me().name);
         if (window.P2Customers) window.P2Customers.refresh(c);
         if (d.duplicatedFrom) c.store.update(res.job.jobCode, function (x) { return x; }, 'Duplicated from ' + d.duplicatedFrom + ' (customer, cabinets, pricing' + (res.job.elevations ? ', drawings' : '') + ').', c.me().name);
-        clearDraft(c); c.go('#/job/' + encodeURIComponent(res.job.jobCode) + (res.job.designFirst ? '/elevations' : '/overview')); return true;   // a sketch or design opens on its drawing
+        if (d.draftId && canShare(c)) c.store.removeProjectDraft(d.draftId, 'created', c.me().name, null, res.job.jobCode);   // 2.20.0: it's a project now
+        clearDraft(c); c.ui.npOpen = false; c.go('#/job/' + encodeURIComponent(res.job.jobCode) + (res.job.designFirst ? '/elevations' : '/overview')); return true;   // a sketch or design opens on its drawing
       }
     }
     if (!j) return false;
@@ -1357,8 +1460,8 @@
     if (el.hasAttribute('data-fmsigner')) { var s = signers()[+el.value]; if (s && !s.email) s = null; c.store.update(j.jobCode, function (x) { x.fmSigner = s ? { name: s.name, email: s.email } : null; return x; }, s ? s.name + ' will sign for Fremont Makers.' : null, c.me().name); c.render(); return; }
   }
 
-  window.P2NewProject = { render: renderNew, blankDraft: blankDraft, migrate: migrate };
-  window.P2Flows = { reprice: reprice, contractDetails: contractDetails, DEFAULTS: DEFAULTS, nextCode: nextCode, contracted: contracted, coSigned: coSigned, readyCheck: readyCheck, readinessJob: readinessJob, coDocHTML: coDocHTML, planStages: planStages, addToQuote: addToQuote, addSkus: addSkus, samplePdfs: samplePdfs, startCO: startCO, changes: renderChanges, contract: renderContract, click: click, input: input, change: change, quotesFor: quotesFor, signers: signers, dupConfirm: dupConfirm, fromTemplate: fromTemplate };
+  window.P2NewProject = { render: renderNew, blankDraft: blankDraft, migrate: migrate, begin: begin, leave: leave, shelve: shelve };
+  window.P2Flows = { coStatusLabel: coStatusLabel, reprice: reprice, contractDetails: contractDetails, DEFAULTS: DEFAULTS, nextCode: nextCode, contracted: contracted, coSigned: coSigned, readyCheck: readyCheck, readinessJob: readinessJob, coDocHTML: coDocHTML, planStages: planStages, addToQuote: addToQuote, addSkus: addSkus, samplePdfs: samplePdfs, startCO: startCO, changes: renderChanges, contract: renderContract, click: click, input: input, change: change, quotesFor: quotesFor, signers: signers, dupConfirm: dupConfirm, fromTemplate: fromTemplate };
   /* Projects made in this preview before charges were broken out get their breakdown worked out from their lines */
   if (window.P2 && window.P2.ctx) (function () {
     var c0 = window.P2.ctx();

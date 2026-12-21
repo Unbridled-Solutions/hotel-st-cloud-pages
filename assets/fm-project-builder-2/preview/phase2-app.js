@@ -114,8 +114,10 @@
   /* ---------- shell ---------- */
   function nav(r) {
     var due = BK.depositsDue(store.books(), TODAY), overdue = due.groups[0].items.length, issues = BK.reconcile(store.books()).issueCount;
-    function link(hash, label, on, count) {
-      return '<a href="' + hash + '"' + (on ? ' aria-current="page"' : '') + '><span>' + label + '</span>' + (count ? '<span class="count" aria-label="' + count + ' need attention">' + count + '</span>' : '') + '</a>';
+    /* item 27: every count badge says what it counts (hover and screen readers), not just "12" */
+    function link(hash, label, on, count, what) {
+      var tip = count ? count + ' ' + (what ? what[count === 1 ? 0 : 1] : 'need attention') : '';
+      return '<a href="' + hash + '"' + (on ? ' aria-current="page"' : '') + '><span>' + label + '</span>' + (count ? '<span class="count" title="' + tip + '" aria-label="' + tip + '">' + count + '</span>' : '') + '</a>';
     }
     return '<aside class="p2-side" aria-label="Project Builder">' +
       '<div class="p2-brand"><span class="fmp1-logo fmp1-logo--tagline" role="img" aria-label="Fremont Makers, making freedom"></span><span class="fmp1-faint p2-small">Project Builder</span></div>' +
@@ -124,19 +126,19 @@
         '<a class="p2-newbtn" href="#/designs/new" aria-label="New design"><span aria-hidden="true">+</span> Design</a></div></div>' +
       (window.P2Search ? window.P2Search.box(ctx()) : '') +
       '<nav class="p2-nav" aria-label="Projects"><h2>Projects</h2>' +
-        link('#/projects', 'All projects', r.area === 'projects' || (r.area === 'job' && r.b !== 'elevations' && !/^DES-/.test(r.a))) + link('#/board', 'Order board', r.area === 'board') + link('#/shipping', 'Shipping', r.area === 'shipping', window.P2Ship ? window.P2Ship.counts(ctx()) : 0) + link('#/designs', 'Designs', r.area === 'designs' || (r.area === 'job' && /^DES-/.test(r.a))) + link('#/elevations', 'Elevations', r.area === 'elevations' || (r.area === 'job' && r.b === 'elevations' && !/^DES-/.test(r.a))) + link('#/customers', 'Customers', r.area === 'customers') + link('#/measure', 'Field measure', r.area === 'measure') + '</nav>' +
+        link('#/projects', 'All projects', r.area === 'projects' || (r.area === 'job' && r.b !== 'elevations' && !/^DES-/.test(r.a))) + link('#/board', 'Order board', r.area === 'board') + link('#/shipping', 'Shipping', r.area === 'shipping', window.P2Ship ? window.P2Ship.counts(ctx()) : 0, ['shipping problem to sort out', 'shipping problems to sort out']) + link('#/designs', 'Designs', r.area === 'designs' || (r.area === 'job' && /^DES-/.test(r.a))) + link('#/elevations', 'Elevations', r.area === 'elevations' || (r.area === 'job' && r.b === 'elevations' && !/^DES-/.test(r.a))) + link('#/customers', 'Customers', r.area === 'customers') + link('#/measure', 'Field measure', r.area === 'measure') + '</nav>' +
       '<nav class="p2-nav" aria-label="Company books"><h2>Company books</h2>' +
         link('#/books/dashboard', 'Dashboard', r.area === 'books' && r.a === 'dashboard') +
         link('#/books/pipeline', 'Pipeline', r.a === 'pipeline') +
-        link('#/invoices', 'Invoices &amp; payments', r.area === 'invoices', window.P2Invoicing && window.P2Invoicing.counts ? window.P2Invoicing.counts(ctx()) : 0) +
-        link('#/books/deposits', 'Deposits due', r.a === 'deposits', overdue) +
-        link('#/books/reconcile', 'Reconcile', r.a === 'reconcile', issues) +
+        link('#/invoices', 'Invoices &amp; payments', r.area === 'invoices', window.P2Invoicing && window.P2Invoicing.counts ? window.P2Invoicing.counts(ctx()) : 0, ['invoice or payment waiting on someone', 'invoices or payments waiting on someone']) +
+        link('#/books/deposits', 'Deposits due', r.a === 'deposits', overdue, ['deposit overdue', 'deposits overdue']) +
+        link('#/books/reconcile', 'Reconcile', r.a === 'reconcile', issues, ['payment or record to check', 'payments or records to check']) +
         link('#/books/pnl', 'Job P&amp;L', r.a === 'pnl') +
         link('#/books/company', 'Company P&amp;L', r.a === 'company') +
         link('#/books/jobbalances', 'Job balances', r.a === 'jobbalances') +
         link('#/books/balance', 'Balance sheet', r.a === 'balance') + link('#/books/exports', 'Reports &amp; exports', r.a === 'exports') + '</nav>' +
-      '<nav class="p2-nav" aria-label="Company"><h2>Company</h2>' + link('#/users', 'Users', r.area === 'users') + link('#/emails', 'Email templates', r.area === 'emails') + link('#/pricebook', 'Price book', r.area === 'pricebook', window.P2PriceBook && !window.P2PriceBook.progress(ctx()).complete ? window.P2PriceBook.progress(ctx()).all - window.P2PriceBook.progress(ctx()).done : 0) +
-        link('#/updates', 'Update requests', r.area === 'updates', window.FMRequests ? window.FMRequests.counts(store.requests()).open : 0) + '</nav>' +
+      '<nav class="p2-nav" aria-label="Company"><h2>Company</h2>' + link('#/users', 'Users', r.area === 'users') + link('#/emails', 'Email templates', r.area === 'emails') + link('#/pricebook', 'Price book', r.area === 'pricebook', window.P2PriceBook && !window.P2PriceBook.progress(ctx()).complete ? window.P2PriceBook.progress(ctx()).all - window.P2PriceBook.progress(ctx()).done : 0, ['kind of cabinet or part still needs its markup set', 'kinds of cabinet or part still need their markup set']) +
+        link('#/updates', 'Update requests', r.area === 'updates', window.FMRequests ? window.FMRequests.counts(store.requests()).open : 0, ['update request open', 'update requests open']) + '</nav>' +
 
       '<div class="p2-side-foot">' + FMTheme.toggleHTML(FMTheme.get(root)) +
         '<label class="p2-fld"><span>Signed in as</span><select class="fmp1-input" data-actor>' +
@@ -168,7 +170,8 @@
     else body = viewBooks(r.a || 'dashboard');
     var notLive = window.FM_CONFIG && window.FM_CONFIG.live ? '' : '<div class="p2-previewbar" role="note"><b>Preview, not the live tool.</b> Sample data, saved only in this browser: nothing here is shared with anyone, backed up, or sent. Don\'t enter real jobs until the server is connected.</div>';
     var ss = store.status ? store.status() : null, saving = ss && (ss.failed || ss.pending > 0 && Date.now() - ss.since > 2500) ? '<div class="p2-unsaved" role="alert"><b>Not saved yet.</b> ' + (ss.failed ? 'The last change didn\'t reach the server (' + esc(ss.failed) + '). It\'s kept in this browser and will be sent again; keep this tab open and tell Lindsay if this stays.' : 'Still saving ' + ss.pending + ' change' + (ss.pending > 1 ? 's' : '') + '… keep this tab open.') + '</div>' : '';
-    root.innerHTML = nav(r) + '<main class="p2-main" id="p2-main">' + notLive + saving + body + viewerHTML() + '</main>' + (window.P2Requests ? (ui.req ? '' : '<button class="p2-needbtn" data-rqstart title="Report a problem or an idea"><span class="p2-needq" aria-hidden="true">?</span><span><b>Need an update?</b><span>Report a problem or idea</span></span></button>') + window.P2Requests.dialog(ctx()) : '');
+    var flash = ui.flash ? '<div class="fmp1-note fmp1-note--' + (ui.flash.kind || 'good') + '" role="status">' + esc(ui.flash.text) + '</div>' : '';   // 2.20.0: a note that follows you to the next page ("Saved as a draft…")
+    root.innerHTML = nav(r) + '<main class="p2-main" id="p2-main">' + notLive + saving + flash + body + viewerHTML() + '</main>' + (window.P2Requests ? (ui.req ? '' : '<button class="p2-needbtn" data-rqstart title="Report a problem or an idea"><span class="p2-needq" aria-hidden="true">?</span><span><b>Need an update?</b><span>Report a problem or idea</span></span></button>') + window.P2Requests.dialog(ctx()) : '');
     root.classList.toggle('is-measure', r.area === 'measure'); root.classList.remove('is-sign');   // on a phone, field measure keeps the menu short
     var vc = root.querySelector('[data-close-viewer]'); if (vc) { vc.focus(); fitViewer(); }
     var f = root.querySelector('[data-autofocus]'); if (f && !vc) f.focus({ preventScroll: true });
@@ -357,7 +360,7 @@
     /* change orders */
     var cos = (j.changeOrders || []);
     if (cos.length || !quote) tiles.push(dashTile('Change orders', cos.length ? '<b>' + cos.length + '</b> <span class="p2-small fmp1-faint">' + (s.changeOrderCents ? (s.changeOrderCents > 0 ? '+' : '') + $f(s.changeOrderCents) + ' on the contract' : 'no change to the total') + '</span>' : '<span class="fmp1-faint">None</span>', '',
-      cos.length ? '<ul class="p2-list p2-tight">' + cos.map(function (co) { return '<li><a href="' + href('changes') + '">Change order ' + esc(co.number) + '</a><span class="p2-small fmp1-faint">' + esc(co.status) + '</span><b>' + $f(co.amountCents || 0) + '</b></li>'; }).join('') + '</ul>' : '', [href('changes'), cos.length ? 'Open' : 'Start one']));
+      cos.length ? '<ul class="p2-list p2-tight">' + cos.map(function (co) { return '<li><a href="' + href('changes') + '">Change order ' + esc(co.number) + '</a><span class="p2-small fmp1-faint">' + esc(window.P2Flows ? window.P2Flows.coStatusLabel(co) : co.status) + '</span><b>' + $f(co.amountCents || 0) + '</b></li>'; }).join('') + '</ul>' : '', [href('changes'), cos.length ? 'Open' : 'Start one']));
 
     /* the build */
     if (!quote) {
@@ -381,7 +384,7 @@
       var ordI = live.filter(function (i) { return FM.invoiceState(i, TODAY).key !== 'paid'; }).concat(live.filter(function (i) { return FM.invoiceState(i, TODAY).key === 'paid'; }));
       ordI.forEach(function (i) { var st = FM.invoiceState(i, TODAY); sc.push(chip('order', 'data-open-inv="' + esc(i.id) + '"', i.label, st.key === 'paid' ? esc(st.label) + ' · ' + $f(i.amountCents) : esc(st.label) + ' · ' + $f(i.amountCents - FM.invoicePaidCents(i)))); });
     }
-    (j.changeOrders || []).filter(function (co) { return co.status !== 'withdrawn' && co.kind !== 'outside'; }).forEach(function (co) { sc.push(chip('order', 'data-codoc="' + esc(co.id) + '"', 'Change order ' + co.number, esc(co.status) + ' · ' + $f(co.amountCents || 0))); });
+    (j.changeOrders || []).filter(function (co) { return co.status !== 'withdrawn' && co.kind !== 'outside'; }).forEach(function (co) { sc.push(chip('order', 'data-codoc="' + esc(co.id) + '"', 'Change order ' + co.number, esc(window.P2Flows ? window.P2Flows.coStatusLabel(co) : co.status) + ' · ' + $f(co.amountCents || 0))); });
     var shortcuts = sc.length ? '<div class="fmp1-card p2-pad"><div class="p2-between"><span class="fmp1-eyebrow">Documents and PDFs</span><a class="p2-small" href="' + href('documents') + '">All files</a></div><ul class="p2-scs">' + sc.join('') + '</ul></div>' : '';
     var attention = warn ? '<div class="fmp1-card p2-pad"><span class="fmp1-eyebrow">Needs attention</span><ul class="p2-list">' + warn + '</ul></div>' : '';
     var design = window.P2Elev && window.P2Elev.hero ? window.P2Elev.hero(ctx(), j) : '';
@@ -438,9 +441,9 @@
       var st = FM.invoiceState(inv, TODAY), paidC = FM.invoicePaidCents(inv), share = FM.invoicePercent(inv, j), pays = (inv.payments || []).map(function (p, pi) {
         var key = inv.id + ':' + pi, editing = ui.chk && ui.chk.key === key;
         var ref = p.reference ? ' · ' + esc(p.reference) : editing
-          ? '<span class="p2-chkform"><input class="fmp1-input" data-chkref value="' + esc(ui.chk.value || '') + '" placeholder="Check #" aria-label="Check number" data-autofocus inputmode="numeric"><button class="fmp1-btn fmp1-btn--primary" data-chksave="' + esc(key) + '">Save</button><button class="fmp1-btn fmp1-btn--quiet" data-chkcancel>Cancel</button>' +
+          ? '<span class="p2-chkform"><input class="fmp1-input" data-chkref value="' + esc(ui.chk.value || '') + '" placeholder="' + refLabel(p.method) + '" aria-label="' + refLabel(p.method) + '" data-autofocus' + (isCheck(p.method) ? ' inputmode="numeric"' : '') + '><button class="fmp1-btn fmp1-btn--primary" data-chksave="' + esc(key) + '">Save</button><button class="fmp1-btn fmp1-btn--quiet" data-chkcancel>Cancel</button>' +
             (ui.chk.error ? '<span role="alert" style="color:var(--fmp1-alert-ink)">' + esc(ui.chk.error) + '</span>' : '') + '</span>'
-          : ' · <span style="color:var(--fmp1-alert-ink)">no check #</span> <button class="p2-linkbtn" data-chkadd="' + esc(key) + '">Add check #</button>';
+          : ' · <span style="color:var(--fmp1-alert-ink)">no ' + (isCheck(p.method) ? 'check #' : 'last 4 / reference') + '</span> <button class="p2-linkbtn" data-chkadd="' + esc(key) + '">Add ' + (isCheck(p.method) ? 'check #' : 'last 4 / reference') + '</button>';
         return longDate(p.date) + ' · ' + $f(p.amountCents) + ref + (window.P2Invoicing && window.P2Invoicing.payTag ? window.P2Invoicing.payTag(ctx(), j, inv, p, pi) : '');
       }).join('<br>');
       var tone = st.key === 'paid' && !st.verifying ? 'fmp1-pill--good' : st.key === 'paid' ? 'fmp1-pill--proposed' : st.key === 'overdue' || st.key === 'credit' ? 'fmp1-pill--alert' : 'fmp1-pill--proposed';
@@ -537,10 +540,14 @@
       '<label class="p2-fld"><span>Amount</span><input class="fmp1-input" inputmode="decimal" data-payf="amount" value="' + esc(v.amount != null ? v.amount : (owed / 100).toFixed(2)) + '" data-autofocus></label>' +
       '<label class="p2-fld"><span>' + (inv.amountCents < 0 ? 'Refunded on' : 'Received') + '</span><input class="fmp1-input" type="date" max="' + TODAY + '" data-payf="date" value="' + esc(v.date || TODAY) + '"></label>' +
       '<label class="p2-fld"><span>Method</span><select class="fmp1-input" data-payf="method">' + Object.keys(ST.METHODS).map(function (k) { return '<option value="' + k + '"' + ((v.method || 'check') === k ? ' selected' : '') + '>' + ST.METHODS[k] + '</option>'; }).join('') + '</select></label>' +
-      '<label class="p2-fld"><span>Check # / reference</span><input class="fmp1-input" data-payf="reference" value="' + esc(v.reference || '') + '"></label>' +
+      '<label class="p2-fld"><span data-payreflabel>' + refLabel(v.method || 'check') + '</span><input class="fmp1-input" data-payf="reference" value="' + esc(v.reference || '') + '"></label>' +   // 2.20.0 (item 22): card/ACH ask for last 4 / reference
       '<button class="fmp1-btn fmp1-btn--primary" data-paysave>Save payment</button><button class="fmp1-btn fmp1-btn--quiet" data-paycancel>Cancel</button>' +
       (ui.pay.errors ? '<ul class="p2-errs p2-small" role="alert" style="color:var(--fmp1-alert-ink)">' + ui.pay.errors.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
   }
+
+  /* 2.20.0 (item 22): a check asks for its number; a card, ACH or cash payment for the last 4 digits or a reference */
+  function isCheck(m) { return !m || m === 'check' || m === 'unknown'; }
+  function refLabel(m) { return isCheck(m) ? 'Check #' : m === 'cash' ? 'Reference (optional)' : 'Last 4 / reference'; }
 
   /* ---------- Documents tab (HANDOFF §32): contract and invoices · change orders · supplier orders · supporting documents ---------- */
   function tabDocuments(j) {
@@ -660,7 +667,7 @@
         '<a class="fmp1-btn fmp1-btn--primary p2-task-btn" href="' + href + '">' + esc(a.action || 'Open') + '</a></li>'; }).join('') + '</ul>' : '<p class="p2-ok">Nothing needs attention.</p>';
     var del = d.deliveries.length ? '<ul class="p2-list">' + d.deliveries.map(function (x) {
       return '<li><span>' + jobLink(x.jobCode, x.customer) + '<br><span class="fmp1-faint p2-small">' + esc(x.project || '') + '</span></span><span class="r">' + longDate(x.deliveryDate) + '<br><span class="p2-small fmp1-faint">' + $f(x.balanceCents) + ' still owed</span></span></li>'; }).join('') + '</ul>' : '<p class="p2-empty">No deliveries in the next 30 days.</p>';
-    return head('Dashboard', 'Money in, money owed, and what needs doing. Sample data as of ' + longDate(TODAY) + '.') + kpis +
+    return head('Dashboard', 'Money in, money owed, and what needs doing' + (window.FM_CONFIG && window.FM_CONFIG.live ? ', as of ' : '. Sample data as of ') + longDate(TODAY) + '.')   // 2.20.0 (item 15): no "Sample data" on the live tool + kpis +
       '<div class="p2-grid"><div class="fmp1-card p2-pad"><span class="fmp1-eyebrow">Today · ' + d.attention.length + ' to do</span>' + att + '</div>' +
       '<div class="fmp1-card p2-pad"><span class="fmp1-eyebrow">Deliveries in the next 30 days (estimates)</span>' + del + '</div></div>';
   }
@@ -780,10 +787,10 @@
       '<p class="p2-small fmp1-faint">' + longDate(r[0]) + ' – ' + longDate(r[1]) + '</p>' +
       '<div class="p2-kpis"><div class="fmp1-card p2-kpi"><span class="k">Contracted</span><span class="v">' + $f(t.contractCents) + '</span><span class="p2-small fmp1-faint">' + pl.jobs.length + ' jobs</span></div>' +
         '<div class="fmp1-card p2-kpi"><span class="k">Revenue (less sales tax)</span><span class="v">' + $f(t.revenueCents) + '</span></div>' +
-        '<div class="fmp1-card p2-kpi"><span class="k">Gross profit</span><span class="v">' + $f(t.grossProfitCents) + '</span><span class="p2-small fmp1-faint">' + t.marginPct + '% margin</span></div>' +
+        '<div class="fmp1-card p2-kpi"><span class="k">Gross profit</span><span class="v">' + $f(t.grossProfitCents) + '</span><span class="p2-small fmp1-faint">' + t.marginPct + '% gross margin, ' + esc((PERIODS[ui.period] || 'this period').toLowerCase()) + '</span></div>' +
         '<div class="fmp1-card p2-kpi"><span class="k">Cash collected</span><span class="v">' + $f(pl.cash.collectedCents) + '</span><span class="p2-small fmp1-faint">' + $f(pl.cash.salesTaxCents) + ' of it sales tax</span></div></div>' +
       (pl.jobs.length ? summary + revenueByJob(pl) : '') +
-      '<div class="fmp1-card fmp1-table-wrap"><table class="fmp1-table p2-table p2-pl"><thead><tr><th>Job</th><th class="r">Contract</th><th class="r">Sales tax</th><th class="r">Revenue</th><th class="r">Net cabinet cost</th><th class="r">Courtesy</th><th class="r">Gross profit</th><th class="r">Margin</th></tr></thead><tbody>' +
+      '<div class="fmp1-card fmp1-table-wrap"><table class="fmp1-table p2-table p2-pl"><thead><tr><th>Job</th><th class="r">Contract</th><th class="r">Sales tax</th><th class="r">Revenue</th><th class="r">Net cabinet cost</th><th class="r">Courtesy</th><th class="r">Gross profit</th><th class="r">Job margin</th></tr></thead><tbody>' +
         (rows || '<tr><td colspan="8" class="p2-empty">No jobs contracted in this period.</td></tr>') +
         (rows ? '<tr class="is-total"><td>Total</td><td class="r">' + $f(t.contractCents) + '</td><td class="r">' + $f(t.taxCents) + '</td><td class="r">' + $f(t.revenueCents) + '</td><td class="r">' + $f(t.costCents) + '</td><td class="r">' + $f(t.absorbedCents) + '</td><td class="r">' + $f(t.grossProfitCents) + '</td><td class="r">' + t.marginPct + '%</td></tr>' : '') + '</tbody></table></div>' +
       '<p class="p2-note">Open a job\'s breakdown to see each model, change order and agreed price, charge by charge' + (pl.missingCost ? '. ' + pl.missingCost + ' job(s) have no cost on file, so their profit is overstated' : '') + '. "Courtesy" is what the shop absorbed on no-charge change orders. This is job profit; overhead and payroll are on the <a href="#/books/company">Company P&amp;L</a>, which takes it to net income.</p>';
@@ -1066,7 +1073,7 @@
     if (t.dataset.chksave && j && ui.chk) {
       var ck = t.dataset.chksave.split(':'), cr = store.setPaymentReference(j.jobCode, ck[0], +ck[1], ui.chk.value, me().name);
       if (!cr.ok) { ui.chk.error = cr.error; return render(); }
-      ui.chk = null; ui.paidNote = 'Check number saved. It shows on the invoice, in Payments and in Reconcile.'; return render();
+      ui.chk = null; ui.paidNote = 'Saved. It shows on the invoice, in Payments and in Reconcile.'; return render();
     }
     if (t.hasAttribute('data-paycancel')) { ui.pay = null; return render(); }
     if (t.hasAttribute('data-paysave') && j) {
@@ -1075,7 +1082,7 @@
       var res = store.recordPayment(j.jobCode, ui.pay.inv, { amountCents: isNaN(amt) ? 0 : amt, date: v.date, method: v.method, reference: v.reference }, me().name, new Date().toISOString());
       if (!res.ok) { ui.pay.errors = res.errors; ui.pay.values = v; return render(); }
       var paidInv = j.invoices.filter(function (i) { return i.id === ui.pay.inv; })[0];
-      ui.paidNote = (paidInv && paidInv.amountCents < 0 ? 'Refund of ' : 'Payment of ') + $f(amt) + ' recorded on ' + (paidInv ? paidInv.label : 'the invoice') + '. It now shows in Payments, the job balance and Company books. ' + (v.method === 'card' || v.method === 'ach' ? 'The receipt is ready to email below; ' : 'The receipt goes once it\'s verified; ') + 'someone else with full access verifies it.';
+      ui.paidNote = (paidInv && paidInv.amountCents < 0 ? 'Refund of ' : 'Payment of ') + $f(amt) + ' recorded on ' + (paidInv ? paidInv.label : 'the invoice') + '. It now shows in Payments, the job balance and Company books. ' + (v.method === 'card' || v.method === 'ach' ? 'Use Email receipt on the payment below to send the receipt. Someone else with full access verifies the payment.' : 'Once someone else with full access verifies it, Email receipt appears on the payment so you can send the receipt.');   // 2.20.0 (item 22): says what actually happens
       ui.pay = null; return render();
     }
     if (j && (t.hasAttribute('data-schedopen') || t.hasAttribute('data-deliveryopen') || ui.sched) && schedClick(t, j)) return;
@@ -1144,6 +1151,7 @@
     if (window.P2Flows && window.P2Flows.input) window.P2Flows.input(ctx(), e);
   });
   root.addEventListener('change', function (e) {
+    if (e.target.dataset && e.target.dataset.payf === 'method') { var rl = root.querySelector('[data-payreflabel]'); if (rl) rl.textContent = refLabel(e.target.value); return; }   // 2.20.0 (item 22)
     if (window.P2PriceBook && window.P2PriceBook.change(ctx(), e)) return;
     if (window.P2Emails && window.P2Emails.change(ctx(), e)) return;
     if (window.P2Mail && window.P2Mail.change(ctx(), e)) return;
@@ -1179,7 +1187,8 @@
   });
   root.addEventListener('mouseup', function (e) { if (e.target.matches && e.target.matches('input[inputmode="decimal"], input[inputmode="numeric"]') && Date.now() - lastNav < 400) e.preventDefault(); });   // keep the selection the click just made
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && ui.viewer) { var c = root.querySelector('[data-close-viewer]'); if (c) c.click(); } });
-  window.addEventListener('hashchange', function () { ui.pay = ui.pendingPay || null; ui.pendingPay = null; ui.act = null; ui.paidNote = null; ui.ivNote = null; ui.viewer = null; ui.esErr = null; ui.docRm = null; if (ui.up) { ui.up.msg = ui.up.err = null; } window.scrollTo(0, 0); render(); });
+  var lastArea = route().area;
+  window.addEventListener('hashchange', function () { var area = route().area; ui.flash = null; if (lastArea === 'new' && area !== 'new' && window.P2NewProject && window.P2NewProject.leave) window.P2NewProject.leave(ctx()); lastArea = area; ui.pay = ui.pendingPay || null; ui.pendingPay = null; ui.act = null; ui.paidNote = null; ui.ivNote = null; ui.viewer = null; ui.esErr = null; ui.docRm = null; if (ui.up) { ui.up.msg = ui.up.err = null; } window.scrollTo(0, 0); render(); });
   window.addEventListener('resize', fitViewer);
   FMTheme.init(root); FMTheme.bind(root, root);
   if (window.P2Elev) window.P2Elev.bind(root, ctx);

@@ -28,7 +28,8 @@
     var u = U(c), em = SH.readEmail(text), k = SH.kind(em);
     u.read = { scope: scope, kind: k, email: em };
     if (k === 'order') u.read.r = SH.parseOrder(em); else if (k === 'shipment') u.read.r = SH.parseShipment(em);
-    else u.read.r = { ok: false, problems: ['This doesn\'t look like a Wholesale Cabinets order confirmation or shipment update. Type it in below instead.'] };
+    else if (scope === 'job') { u.read = null; u.typeOpen = true; u.err = 'This doesn\'t look like a Wholesale Cabinets order confirmation or shipment update. Type the order or shipment in below instead.'; u.paste = ''; c.render(); return; }   // 2.20.0 (item 9): open the form it points to
+    else u.read.r = { ok: false, problems: ['This doesn\'t look like a Wholesale Cabinets order confirmation or shipment update. To type it in by hand, open the job, go to its Shipping tab and choose Add an order or shipment.'] };
     if (u.read.r.ok && k === 'order') u.read.houses = null;   // default: all houses
     c.render();
   }
@@ -42,7 +43,7 @@
   /* the result of reading an email, for one job (j) or for the shop-wide page (j null: pick the job) */
   function readResult(c, j) {
     var u = U(c), R = u.read, esc = c.esc, $f = c.money; if (!R) return '';
-    if (!R.r.ok) return '<div class="fmp1-note fmp1-note--alert p2-small" role="alert"><span>' + esc(R.r.problems.join(' ')) + '</span></div>';
+    if (!R.r.ok) return '<div class="fmp1-note fmp1-note--alert p2-small" role="alert"><span>' + esc(R.r.problems.join(' ')) + '</span></div><button class="fmp1-btn" data-shclear>Try another email</button>';
     var warn = R.r.problems.length ? '<div class="fmp1-note fmp1-note--alert p2-small"><span>' + esc(R.r.problems.join(' ')) + '</span></div>' : '';
     if (R.kind === 'order') {
       var o = R.r.order, known = SH.knownShipTo(o.shipTo, cfg(c)), ck = j ? SH.check(o.lines, soldLines(c, j)) : null;
@@ -83,7 +84,7 @@
     var u = U(c), esc = c.esc, $f = c.money;
     if (u.rcv && u.rcv.job === j.jobCode) return receiveView(c, j);
     var orders = j.supplierOrders || [], claims = j.claims || [];
-    var add = u.adding === j.jobCode ? '<div class="fmp1-card p2-pad">' + (u.read ? readResult(c, j) : dropZone(c, 'job') + '<details class="sh-type"' + (u.typeOpen ? ' open' : '') + '><summary class="p2-small"><b>Or type it in</b></summary>' + typeForm(c, j) + '</details>' + err(c)) + '</div>' : '';
+    var add = u.adding === j.jobCode ? '<div class="fmp1-card p2-pad">' + (u.read ? readResult(c, j) : dropZone(c, 'job') + err(c) + '<details class="sh-type"' + (u.typeOpen ? ' open' : '') + '><summary class="p2-small"><b>Or type it in</b></summary>' + typeForm(c, j) + '</details>') + '</div>' : '';
     var list = orders.map(function (o) { return orderCard(c, j, o); }).join('');
     var cl = claims.length ? '<div class="fmp1-card p2-pad"><div class="p2-between"><span class="fmp1-eyebrow">Claims to Wholesale Cabinets · ' + claims.length + '</span>' + (orders.length ? '<button class="fmp1-btn" data-shissue="">Report damage or a missing item</button>' : '') + '</div>' + claims.slice().reverse().map(function (q) { return claimCard(c, j, q); }).join('') + '</div>'
       : orders.length ? '<div class="fmp1-card p2-pad"><div class="p2-between"><span class="fmp1-eyebrow">Claims</span><button class="fmp1-btn" data-shissue="">Report damage or a missing item</button></div><p class="p2-small fmp1-muted">No damage or missing items reported. Found something during assembly? Report it here; it goes on one claim per order, so all replacements ship together.</p></div>' : '';
@@ -254,7 +255,7 @@
   }
   function click(c, t) {
     var u = U(c), d = t.dataset, j = jobNow(c), who = c.me().name, ctx = { by: who, today: c.TODAY, settings: cfg(c) };
-    if (t.hasAttribute('data-shclear')) { u.read = null; u.err = null; u.paste = ''; c.render(); return true; }
+    if (t.hasAttribute('data-shclear')) { u.read = null; u.err = null; u.paste = ''; u.typeOpen = false; c.render(); return true; }
     if (d.shread) { var ta = document.querySelector('[data-shpaste="' + d.shread + '"]'); if (ta && ta.value.trim()) readInto(c, ta.value, d.shread); return true; }
     if (t.hasAttribute('data-shsaveship')) {
       var hj = c.store.job(d.shsaveship), rs = SH.addShipment(hj, u.read.r.shipment, ctx);
@@ -273,7 +274,7 @@
       u.read = null; u.err = null; u.adding = null; u.okind = null; u.pickJob = null; u.paste = ''; if (!j) c.go('#/job/' + encodeURIComponent(tj.jobCode) + '/shipping'); else c.render(); return true;
     }
     if (!j) return false;
-    if (t.hasAttribute('data-shadd')) { u.adding = j.jobCode; u.read = null; u.err = null; c.render(); return true; }
+    if (t.hasAttribute('data-shadd')) { u.adding = j.jobCode; u.read = null; u.err = null; u.typeOpen = false; c.render(); return true; }
     if (t.hasAttribute('data-shtypeorder')) {
       var T = u.type || {}, r1 = SH.addOrder(j, { number: T.order, lines: [] }, ctx); if (!r1.ok) { u.err = r1.error; c.render(); return true; }
       var n1 = r1.job, l1 = r1.log; if (n1.stage === 'deposit_paid') { var m1 = FM.applyAction(n1, 'order', { date: c.TODAY }, who); if (m1.ok) { n1 = m1.job; l1 += ' Factory order recorded.'; } }

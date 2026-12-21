@@ -56,6 +56,10 @@
      on the page still proves it's the same document that was sent. */
   var KEEP_DOC = LIVE && !(window.FM_CONFIG && window.FM_CONFIG.filesEndpoint);
   function withDoc(req, html) { if (KEEP_DOC) req.docHtml = html; return req; }
+  /* 2.20.0 (item 19): the tool doesn't send the signing email (staff text or email the link), so there's nothing to reply to.
+     The buyer is pointed at the shop's email instead (Lindsay, Dec 21: email only). */
+  function contactEmail() { return (window.FM_CONFIG && window.FM_CONFIG.contactEmail) || 'hello@fremontmakers.com'; }
+  function contactHTML(c) { var e = c.esc(contactEmail()); return '<a href="mailto:' + e + '">' + e + '</a>'; }
   function docOf(c, req) {
     return c.files.get('sign-' + req.id).then(function (blob) { return blob ? blob.text() : null; }, function () { return null; })
       .then(function (t) { return t || req.docHtml || null; });
@@ -310,7 +314,7 @@
       '<ol class="sg-steps3">' + steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' +
       (need.length ? '<div class="sg-progress" role="status"><span class="sg-bar" aria-hidden="true"><i style="width:' + Math.round(100 * got / need.length) + '%"></i></span><b>Initials ' + got + ' of ' + need.length + '</b>' +
         (got < need.length ? '<button class="fmp1-btn fmp1-btn--primary" data-sgnextinit>' + (got ? 'Next section to initial' : 'Start: go to the first one') + '</button>' : '<span class="p2-ok">✓ All initialed. Sign at the bottom.</span>') + '</div>' : '') +
-      '<p class="p2-small fmp1-faint">Works until ' + c.longDate(req.expiresOn) + '. Want paper instead? Reply to the email that brought you here.</p></section>';
+      '<p class="p2-small fmp1-faint">Works until ' + c.longDate(req.expiresOn) + '.' + (me.role === 'fremont' ? '' : ' Questions, or want a paper copy instead? Email Fremont Makers at ' + contactHTML(c) + '.') + '</p></section>';
     var sigPreview = U.draw ? '<div class="sg-pad"><canvas width="560" height="150" data-sgpad aria-label="Draw your signature here"></canvas><button class="fmp1-btn fmp1-btn--quiet" data-sgclear>Clear</button></div>'
       : '<div class="sg-typed" data-sgprev aria-hidden="true">' + esc(U.typed || me.name) + '</div>';
     var form = '<section class="sg-form" aria-label="Sign">' +
@@ -345,7 +349,7 @@
       '<ul class="sg-next">' + items.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
       '<p class="p2-row p2-wrap" style="justify-content:center">' + (done && !design ? '<button class="fmp1-btn fmp1-btn--primary" data-sgsigned="' + esc(tk) + '">View or save ' + (staff ? 'the' : 'your') + ' signed copy</button>' : '') +
       (staff ? '<a class="fmp1-btn" href="#/job/' + encodeURIComponent(j.jobCode) + '/' + (req.kind === 'contract' ? 'invoices' : req.kind === 'design' ? 'elevations' : 'changes') + '">Go to the project</a>' : '') + '</p>' +
-      (staff ? '' : '<p class="p2-small fmp1-faint">You can close this page. If anything comes up, reply to the email that brought you here; we\'re glad to help.</p>') + '</div>';
+      (staff ? '' : '<p class="p2-small fmp1-faint">You can close this page. Questions? Email Fremont Makers at ' + contactHTML(c) + '; we\'re glad to help.</p>') + '</div>';
   }
   /* Initials and signatures written into the agreement (the countersigner's view and the signed copy). */
   function fillSigned(html, req, c) {
@@ -355,6 +359,12 @@
       var mark = s.drawn ? '<img class="sig-img" src="' + s.drawn + '" alt="Signature of ' + c.esc(s.name) + '">' : '<b class="sig-typed">' + c.esc(s.typedName || s.name) + '</b>';
       html = html.replace(new RegExp('<span class="doc-sigline" data-sig="' + s.role + '">([^<]*)</span>', 'g'), '<span class="doc-sigline is-signed" data-sig="' + s.role + '">' + mark + '<span>$1</span></span>');
       html = html.replace(new RegExp('<span data-sigdate="' + s.role + '">Date</span>', 'g'), '<span data-sigdate="' + s.role + '">Date · ' + day + '</span>');
+      /* 2.20.0 (item 18): the quote pages' "Buyer initials / Date" footer lines carry the buyer's initials and the day, so the
+         signed copy never looks unsigned in places */
+      if (s.role === 'buyer') {
+        var ik = Object.keys(s.initials || {}), it = ik.length ? s.initials[ik[0]].text : S.initialsOf(s.name);
+        html = html.split('<span>Buyer initials <i></i></span><span>Date <i class="wide"></i></span>').join('<span>Buyer initials <i class="is-done">' + c.esc(it) + '</i></span><span>Date <i class="wide is-done">' + c.esc(day) + '</i></span>');
+      }
       Object.keys(s.initials || {}).forEach(function (k) {
         html = html.replace('<div class="doc-initial" data-initial="' + k + '"><span>Buyer initials</span><b></b></div>', '<div class="doc-initial is-done" data-initial="' + k + '"><span>Buyer initials · ' + day + '</span><b>' + c.esc(s.initials[k].text) + '</b></div>');
       });
@@ -368,7 +378,7 @@
     var box = document.querySelector('[data-sgdoc]'), U = c.ui.sg || {}, ck = S.check(hit.req, tk, c.TODAY), me = ck.signer;
     if (box) docOf(c, hit.req).then(function (html) {
       if (!html) {
-        box.innerHTML = LIVE ? '<p class="p2-small"><b>The document didn\'t load.</b> Please reply to the email that brought you here and we\'ll send a new link.</p>'
+        box.innerHTML = LIVE ? '<p class="p2-small"><b>The document didn\'t load.</b> Please email Fremont Makers at ' + contactHTML(c) + ' and we\'ll send a new link.</p>'
           : '<p class="p2-small">This request was sent from a different browser, so the preview can\'t show the frozen document. Live, the document travels with the request.</p>';
         [].forEach.call(document.querySelectorAll('[data-sgnextinit]'), function (b) { b.disabled = true; });   // nothing to go to: say so instead of a Start that does nothing
         return;

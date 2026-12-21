@@ -56,7 +56,7 @@
     var bk = window.P2PriceBook ? window.P2PriceBook.saved(c) : null, r = ES.review(j, PE ? PE.recFor(j) : null, bk ? { book: bk } : {}), warns = r.flags.filter(function (f) { return f.level === 'warn'; }).length;
     var can = PE && PE.editable(j);
     if (!r.ok) return '<p class="p2-small" style="color:var(--fmp1-alert-ink)">' + r.errors + ' problem' + (r.errors > 1 ? 's' : '') + ' to fix on the estimate before it can be approved.</p><a class="fmp1-btn fmp1-btn--primary" href="' + review + '">Review the estimate</a>';
-    return '<p class="p2-small">' + (r.marginPct == null ? '' : 'Margin <b>' + r.marginPct.toFixed(1) + '%</b>' + (r.targetMarginPct != null ? ' (target ' + r.targetMarginPct + '%)' : '') + '. ') + (warns ? warns + ' warning' + (warns > 1 ? 's' : '') + ' to look over first.' : 'No warnings.') + '</p>' +
+    return '<p class="p2-small">' + (r.marginPct == null ? '' : 'Estimate margin <b>' + r.marginPct.toFixed(1) + '%</b>' + (r.targetMarginPct != null ? ' (target ' + r.targetMarginPct + '%)' : '') + '. ') + (warns ? warns + ' warning' + (warns > 1 ? 's' : '') + ' to look over first.' : 'No warnings.') + '</p>' +
       '<div class="p2-row">' + (can ? '<button class="fmp1-btn fmp1-btn--primary" data-cbapprove>Approve this estimate at ' + $f(r.totals.totalCents) + '</button>' : '') + '<a class="fmp1-btn' + (can ? ' fmp1-btn--quiet' : ' fmp1-btn--primary') + '" href="' + review + '">See the full review</a></div>' +
       (u && u.apErr ? '<p class="p2-small" role="alert" style="color:var(--fmp1-alert-ink)">' + esc(u.apErr) + '</p>' : '');
   }

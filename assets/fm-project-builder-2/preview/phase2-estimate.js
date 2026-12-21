@@ -152,8 +152,8 @@
     var strip = '<div class="es-roll">' +
       '<div><span>Estimate total</span><b>' + $f(t.totalCents) + '</b><small>' + (t.bid ? 'bid price · ' : '') + 'tax ' + $f(t.taxCents) + '</small></div>' +
       '<div><span>Our cost</span><b>' + $f(t.costCents) + '</b><small>after the ' + disc + '% mfr. discount</small></div>' +
-      '<div><span>Margin</span><b>' + $f(marginCents) + '</b><small>before tax</small></div>' +
-      '<div class="' + tone + '"><span>Margin %</span><b>' + pct(r.marginPct) + '</b><small>' + (target != null ? 'target ' + target + '% · minimum ' + min + '%' : 'minimum ' + min + '%') + '</small></div></div>';
+      '<div><span>Estimate margin</span><b>' + $f(marginCents) + '</b><small>before tax</small></div>' +   // 2.20.0 (item 26): each margin says its basis
+      '<div class="' + tone + '"><span>Estimate margin %</span><b>' + pct(r.marginPct) + '</b><small>' + (target != null ? 'target ' + target + '% · minimum ' + min + '%' : 'minimum ' + min + '%') + '</small></div></div>';
     var models = t.models.length > 1 ? '<div class="es-models">' + t.models.map(function (m, mi) {
       var ls = r.lines.filter(function (l) { return l.modelIndex === mi; }), nc = ls.reduce(function (s, l) { return s + l.netCostCents; }, 0), pr = ls.reduce(function (s, l) { return s + l.priceCents; }, 0);
       return '<a href="#es-m' + mi + '"><b>' + esc(m.name) + '</b><span>' + (m.homes > 1 ? m.homes + ' homes · ' : '') + $f(m.totalCents) + '</span><span>' + pct(pr > 0 ? (pr - nc) / pr * 100 : null) + ' on cabinets</span></a>'; }).join('') + '</div>' : '';

@@ -225,7 +225,8 @@
       note: 'From the site visit on ' + c.longDate(v.measuredOn) + ' (' + who(v) + '): ' + rooms.length + ' room' + (rooms.length === 1 ? '' : 's') + ' of field measurements come along. Add the cabinets from the supplier PDF in step 3.' };
     if (v.lead && v.lead.addr) d.addr = JSON.parse(JSON.stringify(v.lead.addr));
     if (window.P2NewProject) d = window.P2NewProject.migrate(d);   // today's pricing defaults (assembly hours × rate) and address fields
-    c.ui.draft = d; try { window.localStorage.setItem('fm_phase2_draft', JSON.stringify(d)); } catch (e) { /* in memory */ }
+    if (window.P2NewProject && window.P2NewProject.begin) window.P2NewProject.begin(c, d);   // 2.20.0: an unfinished draft is saved to Project drafts, not replaced
+    else { c.ui.draft = d; try { window.localStorage.setItem('fm_phase2_draft', JSON.stringify(d)); } catch (e) { /* in memory */ } }
     c.go('#/new');
   }
 

@@ -1,5 +1,5 @@
 /*
- * Project Builder 2.19.1 live boot.
+ * Project Builder 2.20.0 live boot.
  * Canonical URL: /projectbuilder
  * GET ns=fm-quotes only (read-only import). Never POST that namespace.
  * New writes go to GET/POST ns=fm-phase1.
@@ -17,6 +17,7 @@
   window.FM_CONFIG.logoUrl = 'https://tools.fremontmakers.com' + BASE + '/assets/brand/fm-tagline-juniper.png';
   window.FM_CONFIG.signBase = 'https://tools.fremontmakers.com/projectbuilder';
   window.FM_CONFIG.email = true;
+  window.FM_CONFIG.contactEmail = 'hello@fremontmakers.com';
   window.FM_CONFIG.requestsEndpoint = '/api/projectbuilder/requests';
 
   function esc(s) {
@@ -87,7 +88,7 @@
 
   if (!root) return;
 
-  root.innerHTML = '<div class="fmp1-card p2-pad" style="grid-column:1/-1"><span class="fmp1-eyebrow">Project Builder · v2.19.1</span><p class="fmp1-muted">Reading jobs. Existing records are not reset. The old builder is not being written.</p></div>';
+  root.innerHTML = '<div class="fmp1-card p2-pad" style="grid-column:1/-1"><span class="fmp1-eyebrow">Project Builder · v2.20.0</span><p class="fmp1-muted">Reading jobs. Existing records are not reset. The old builder is not being written.</p></div>';
 
   Promise.all([
     fetch('/api/planner/bundle?ns=fm-quotes', { cache: 'no-store' }).then(function (r) {
@@ -115,24 +116,24 @@
     window.FM_CONFIG.storage = phase1Storage(phase1['fm-phase1-state'] || null);
     window.FM_CONFIG.importedAt = isoToday();
     loadScripts([
-      BASE + '/preview/phase2-app.js?v=21911',
-      BASE + '/preview/phase2-flows.js?v=21912',
-      BASE + '/preview/phase2-sign.js?v=2191',
+      BASE + '/preview/phase2-app.js?v=2200',
+      BASE + '/preview/phase2-flows.js?v=2200',
+      BASE + '/preview/phase2-sign.js?v=2200',
       BASE + '/preview/phase2-requests.js',
-      BASE + '/preview/phase2-estimate.js?v=2191',
+      BASE + '/preview/phase2-estimate.js?v=2200',
       BASE + '/preview/phase2-designs.js?v=2173',
-      BASE + '/preview/phase2-contract.js?v=2180',
-      BASE + '/preview/phase2-invoicing.js?v=21911',
-      BASE + '/preview/phase2-pricebook.js?v=2173',
+      BASE + '/preview/phase2-contract.js?v=2200',
+      BASE + '/preview/phase2-invoicing.js?v=2200',
+      BASE + '/preview/phase2-pricebook.js?v=2200',
       BASE + '/preview/phase2-pdf.js?v=pdfparse1',
       BASE + '/preview/phase2-search.js',
-      BASE + '/preview/phase2-group3.js',
+      BASE + '/preview/phase2-group3.js?v=2200',
       BASE + '/preview/phase2-emails.js?v=2172',
       BASE + '/preview/phase2-colors.js',
-      BASE + '/preview/phase2-shipping.js',
+      BASE + '/preview/phase2-shipping.js?v=2200',
       BASE + '/preview/phase2-mailin.js',
       BASE + '/preview/phase2-elevations.js?v=2191',
-      BASE + '/preview/phase2-measure.js',
+      BASE + '/preview/phase2-measure.js?v=2200',
       BASE + '/preview/phase2-customers.js',
       BASE + '/preview/phase2-reports.js',
       BASE + '/preview/phase2-company.js'

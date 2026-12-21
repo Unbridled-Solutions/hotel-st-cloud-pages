@@ -1,8 +1,23 @@
 # Project Builder: release notes (new entries)
 
-**New in this package: the Dec 21 · v2.19.1 entry at the top. It follows v2.19.0 (Dec 11), which should already be on the page; if it is not, publish the entries under it too.**
+**New in this package: the Dec 21 · v2.20.0 entry at the top. It follows v2.19.1 (Dec 21), which should already be on the page; if it is not, publish the entries under it too.**
 
 These go **at the top** of https://tools.fremontmakers.com/release-notes, newest first, above the 26 Oct entries. Don't change or remove the older entries. They describe the **new Project Builder at /projectbuilder**: label them that way and publish them when it goes live, or now marked "coming with the new Project Builder" if the owner prefers.
+
+
+## Dec 21, 2026 · v2.20.0 · page fingerprint 7951b8d6…d21c
+**Project drafts you can find again, and plainer words across the tool**
+- **New project: Save as draft.** Partway through a new project, **Save as draft** keeps it and says "Saved as a draft. Pick it up from New project." Leaving the page keeps it too.
+- **New project lists the drafts** first: customer, project, who started it, when it was last saved and how far along it is. Each has **Continue** and **Delete** (Delete asks first). **Start a blank project** opens an empty form. Everyone sees every draft, labeled with who started it, and a draft stays until someone continues it into a project or deletes it. Drafts never count in the Dashboard, Pipeline or any total.
+- Duplicating a project, starting from a template or a site visit, or starting from a referral no longer replaces a draft that was open: it's saved to the list first.
+- **Shipping:** when a pasted or dropped email isn't a Wholesale Cabinets order or shipment, the job's Shipping tab opens the form to type it in, with the reason above it.
+- **Dashboard:** the "Sample data" note no longer shows on the live tool.
+- **Close-out packet:** says "What you received" and lists the pieces in plain words instead of SKU codes.
+- **Signed quote:** the "Buyer initials / Date" lines at the foot of each quote page fill in with the buyer's initials and the signing date.
+- **Signing page:** the buyer sees "Questions, or want a paper copy instead? Email Fremont Makers at hello@fremontmakers.com." The countersign page no longer shows it.
+- **Payments:** the reference box follows the payment method (Check #, Last 4 / reference, Reference (optional)), and a card payment never says "no check number". A finalized change order reads "Ready to sign" or "Out for signature", not "Sent"; one signed outside the tool reads "Signed outside". An unsent invoice reads "Planned · goes out at delivery" instead of "Sent at its stage". Receipts are described as what they are: sent when someone presses Email receipt.
+- **Margins say what they're based on:** "Estimate margin", "Job margin after change orders", and "X% gross margin, year to date" on the Company P&L.
+- **Plain words:** the Invoices list is "Every invoice, issued to paid", unissued invoices say "Issue them to give each one its number and its share of the sales tax", and the Price book says "item code (SKU)" and "overhead (G&A)". The number beside a menu item says what it counts when you point at it, for example "12 kinds of cabinet or part still need their markup set".
 
 ## Dec 21, 2026 · v2.19.1 · page fingerprint 7951b8d6…d21c
 **Money that's really owed, verified deposits, and quotation PDFs that read every line**

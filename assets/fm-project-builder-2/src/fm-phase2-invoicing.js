@@ -78,7 +78,10 @@
     if (inv.amountCents > 0 && paid >= inv.amountCents) { var uv = (inv.payments || []).filter(needsVerify).length; return uv ? { key: 'paid', label: 'Paid, waiting for verification', verifying: uv } : { key: 'paid', label: 'Paid' }; }
     if (inv.sent) return { key: 'sent', label: 'Sent ' + nice(String(inv.sent.at || '').slice(0, 10)) };
     if (!inv.number) return { key: 'draft', label: 'Not issued' };
-    return ready(job, inv, today) ? { key: 'ready', label: 'Ready to send' } : { key: 'later', label: 'Sent at its stage' };
+    if (ready(job, inv, today)) return { key: 'ready', label: 'Ready to send' };
+    /* 2.20.0 (item 22): say when it goes out, not that it was sent */
+    var base = live(job).filter(function (i) { return !i.changeOrderId && i.role !== 'change_order'; }), last = base.indexOf(inv) === base.length - 1;
+    return { key: 'later', label: 'Planned · goes out ' + (last ? 'at delivery' : 'when the cabinets are ordered') };
   }
 
   /* Mark it sent. how: 'email' (the server sent it) | 'mail' (from the team's mail app) | 'hand' (printed or in person) */

@@ -60,7 +60,7 @@
       '<button class="fmp1-btn fmp1-btn--primary" data-costmsave>Add cost</button><button class="fmp1-btn fmp1-btn--quiet" data-costcancel>Cancel</button>' + (pend.error ? '<span class="p2-small" style="color:var(--fmp1-alert-ink);flex-basis:100%">' + esc(pend.error) + '</span>' : '') + '</div>';
     return '<div class="fmp1-card p2-pad jc-card"><span class="fmp1-eyebrow">Job costs · what we actually paid</span>' +
       '<div class="jc-sum"><div><span class="k">Quoted cost</span><b>' + (mg.quotedCostCents == null ? '—' : $f(mg.quotedCostCents)) + '</b>' + (mg.mfrDiscountCents ? '<span class="p2-small fmp1-faint">' + $f(mg.quotedListCents) + ' less the ' + $f(mg.mfrDiscountCents) + ' manufacturer discount</span>' : '') + '</div><div><span class="k">Actual cost</span><b>' + (mg.actualCostCents == null ? 'none logged' : $f(mg.actualCostCents)) + '</b></div>' +
-      '<div><span class="k">Margin</span><b>' + (mg.actualPct != null ? mg.actualPct + '%' : mg.quotedPct != null ? mg.quotedPct + '% (quoted)' : '—') + '</b>' + (mg.diffCents ? '<span class="p2-small ' + (mg.diffCents > 0 ? 'jc-over' : 'p2-ok') + '">' + (mg.diffCents > 0 ? $f(mg.diffCents) + ' over the estimate' : $f(-mg.diffCents) + ' under the estimate') + '</span>' : '') + '</div></div>' +
+      '<div><span class="k">Job margin after change orders</span><b>' + (mg.actualPct != null ? mg.actualPct + '%' : mg.quotedPct != null ? mg.quotedPct + '%' : '—') + '</b><span class="p2-small fmp1-faint">' + (mg.actualPct != null ? 'on the actual cabinet cost' : mg.quotedPct != null ? 'on the quoted cost; no actual cost entered yet' : 'enter the cost to see it') + '</span>' + (mg.diffCents ? '<span class="p2-small ' + (mg.diffCents > 0 ? 'jc-over' : 'p2-ok') + '">' + (mg.diffCents > 0 ? $f(mg.diffCents) + ' over the estimate' : $f(-mg.diffCents) + ' under the estimate') + '</span>' : '') + '</div></div>' +
       (rows ? '<ul class="p2-list p2-small">' + rows + '</ul>' : '<p class="p2-small fmp1-faint">Upload the supplier\'s invoice or order PDF when it comes in. Gross profit in Company books then uses what you actually paid.</p>') +
       (pend ? review : '<div class="p2-row"><label class="fmp1-btn p2-filebtn">Upload supplier invoice<input type="file" accept=".pdf" data-costfile></label><button class="fmp1-btn fmp1-btn--quiet" data-costmanual>Add a cost by hand</button></div>') + '</div>';
   }
@@ -78,21 +78,34 @@
     var refList = refs.map(function (r) { return '<li><span><b>' + esc(r.name) + '</b> <span class="p2-small fmp1-faint">' + esc([r.phone, r.email].filter(Boolean).join(' · ')) + (r.note ? ' · ' + esc(r.note) : '') + '</span></span><button class="fmp1-btn fmp1-btn--quiet" data-g3refstart="' + esc(r.name) + '">Start a project</button></li>'; }).join('');
     var refForm = u.ref === j.jobCode ? '<div class="p2-form">' + fld('Name', 'data-g3x="name" data-autofocus', (u.rx || {}).name) + fld('Phone', 'data-g3x="phone" type="tel"', (u.rx || {}).phone) + fld('Email', 'data-g3x="email" type="email"', (u.rx || {}).email) + fld('Note', 'data-g3x="note"', (u.rx || {}).note) + '<button class="fmp1-btn fmp1-btn--primary" data-g3refsave>Add referral</button>' + (u.refErr ? '<span class="p2-small" style="color:var(--fmp1-alert-ink)">' + esc(u.refErr) + '</span>' : '') + '</div>' : '<button class="fmp1-btn fmp1-btn--quiet" data-g3ref>+ Add a referral</button>';
     return '<div class="fmp1-card p2-pad co-card"><span class="fmp1-eyebrow">Close out</span><b>Final billing check</b>' + checks + act +
-      '<div class="co-sec"><b>Handoff packet</b><p class="p2-small">To print and hand over: what was installed, the warranty as signed, how to care for the cabinets, how to reach us, and a code to leave a review.</p><div class="p2-row"><button class="fmp1-btn" data-g3packet>Open the handoff packet</button>' +
+      '<div class="co-sec"><b>Handoff packet</b><p class="p2-small">To print and hand over: what they received (in plain words, no SKU codes), the warranty as signed, how to care for the cabinets, how to reach us, and a code to leave a review.</p><div class="p2-row"><button class="fmp1-btn" data-g3packet>Open the handoff packet</button>' +
         (c.me().access === 'full' ? fld('Review link in the packet', 'data-g3reviewlink placeholder="Your Google \'write a review\' link"', set.reviewLink || '') + '<button class="fmp1-btn fmp1-btn--quiet" data-g3reviewlinksave>Save link</button>' : '') + '</div></div>' +
       '<div class="co-sec"><b>Review</b>' + review + '</div><div class="co-sec"><b>Referrals</b>' + (refList ? '<ul class="p2-list p2-small">' + refList + '</ul>' : '<p class="p2-small fmp1-faint">None yet. Each one can start a new project credited to ' + esc(j.customer) + '.</p>') + refForm + '</div></div>';
   }
   function packetHTML(c, j, qr) {
     var esc = c.esc, AG = window.FMAgreement, set = c.store.settings ? c.store.settings() : {}, end = CL.warrantyEnd(j), logo = window.FMQuote ? window.FMQuote.logoHTML({}) : '';
-    var rooms = (j.elevations && j.elevations.rooms) || [], installed = '';
+    var rooms = (j.elevations && j.elevations.rooms) || [], installed = '', EL = window.FMElev;
+    /* 2.20.0 (item 17): plain words for the customer ("Wall cabinet 36″ wide, 30″ tall ×2"), never the supplier's SKU codes */
+    function plainList(entries) {   // entries: [{ sku, qty }] or [{ label }]
+      var seen = {}, order = [], other = 0;
+      entries.forEach(function (e) {
+        var label = e.label || null;
+        if (!label && e.sku && EL) { var sp = EL.parseSku(e.sku); if (sp.kind !== 'unknown' && sp.kind !== 'trim') label = EL.describe(sp); }
+        var q = +e.qty || 1; if (!label) { other += q; return; }
+        if (!seen[label]) { seen[label] = 0; order.push(label); } seen[label] += q;
+      });
+      var out = order.map(function (l) { return l + (seen[l] > 1 ? ' ×' + seen[l] : ''); });
+      if (other) out.push(other + ' more piece' + (other === 1 ? '' : 's') + ' (fillers, trim and parts)');
+      return out.join(' · ');
+    }
     if (rooms.length) installed = rooms.map(function (r) { return '<h2>' + esc(r.name || 'Room') + '</h2>' + (r.walls || []).map(function (w) {
-      var items = (w.base || []).concat(w.upper || []).map(function (it) { return it.sku || (it.appliance ? (window.FMElev && window.FMElev.APPLIANCES[it.appliance] || {}).label : '') || ''; }).filter(Boolean);
-      return '<p><b>' + esc(w.name || 'Wall') + ':</b> ' + esc(items.join(', ') || '—') + '</p>'; }).join(''); }).join('');
-    else installed = modelsOf(c, j).map(function (m) { return '<h2>' + esc(m.name || 'Cabinets') + '</h2><p>' + esc((m.lines || []).map(function (l) { return l.sku + (l.desc ? ' ' + l.desc : '') + (l.qty > 1 ? ' ×' + l.qty : ''); }).join(' · ') || '—') + '</p>'; }).join('') || '<p>See the signed agreement for the full list.</p>';
+      var items = (w.base || []).concat(w.upper || []).map(function (it) { return it.appliance ? { label: (EL && EL.APPLIANCES[it.appliance] || {}).label || 'Appliance space' } : { sku: it.sku }; }).filter(function (e) { return e.label || e.sku; });
+      return '<p><b>' + esc(w.name || 'Wall') + ':</b> ' + esc(plainList(items) || '—') + '</p>'; }).join(''); }).join('');
+    else installed = modelsOf(c, j).map(function (m) { return '<h2>' + esc(m.name || 'Cabinets') + '</h2><p>' + esc(plainList(m.lines || []) || '—') + '</p>'; }).join('') || '<p>Your signed agreement has the full list.</p>';
     function sheet(title, inner) { return '<article class="fm-p1-doc doc-sheet"><header class="doc-head">' + logo + '<div class="doc-title"><div class="doc-kicker">Your new cabinets</div><h1>' + esc(title) + '</h1></div></header>' + inner + '<footer class="doc-foot doc-foot--end"><span>Fremont Makers LLC · 719 Main Street, Cañon City, CO 81212</span><span class="pg">' + esc(j.customer) + '</span></footer></article>'; }
     return sheet('Welcome home', '<section class="doc-fields"><div><span class="k">For</span><span class="v">' + esc(j.customer) + '</span></div><div><span class="k">Project</span><span class="v">' + esc(j.projectName || '') + '</span></div><div><span class="k">Job</span><span class="v">' + esc(j.jobCode) + '</span></div><div><span class="k">Site</span><span class="v">' + esc(j.installAddress || '—') + '</span></div></section>' +
-        '<section class="doc-sec"><p>Thank you for letting us be part of your home. This packet has what we installed, your warranty, how to care for your cabinets, and how to reach us. Keep it with your home\'s papers, and call us anytime something needs attention.</p></section>' +
-        '<section class="doc-sec"><h2>What was installed</h2>' + installed + '</section>') +
+        '<section class="doc-sec"><p>Thank you for letting us be part of your home. This packet has what you received, your warranty, how to care for your cabinets, and how to reach us. Keep it with your home\'s papers, and call us anytime something needs attention.</p></section>' +
+        '<section class="doc-sec"><h2>What you received</h2>' + installed + '</section>') +
       sheet('Warranty and care', '<section class="doc-sec"><h2>Your warranty, as signed</h2><p>' + esc(AG && AG.SIGNED ? AG.SIGNED.warranty : 'See your signed agreement.') + '</p>' + (end ? '<p><b>It runs through ' + esc(c.longDate(end)) + '.</b></p>' : '') + '</section>' +
         '<section class="doc-sec"><h2>Caring for your cabinets</h2>' + CL.CARE.map(function (x) { return '<p><b>' + esc(x[0]) + '.</b> ' + esc(x[1]) + '</p>'; }).join('') + '</section>' +
         '<section class="doc-sec"><h2>How to reach us</h2><p>Fremont Makers LLC, 719 Main Street, Cañon City, CO 81212. Reply to any email from us, or stop by. Please mention job ' + esc(j.jobCode) + '.</p></section>' +
@@ -165,6 +178,7 @@
     if (t.hasAttribute('data-g3ref')) { u.ref = j.jobCode; u.rx = {}; u.refErr = null; c.render(); return true; }
     if (t.hasAttribute('data-g3refsave')) { var ar = CL.addReferral(u.rx || {}, who, c.TODAY, j.jobCode); if (!ar.ok) { u.refErr = ar.error; c.render(); return true; } c.store.update(j.jobCode, function (x) { x.referrals = (x.referrals || []).concat([ar.referral]); return x; }, 'Referral added: ' + ar.referral.name + ' (from ' + j.customer + ').', who); u.ref = null; c.render(); return true; }
     if (d.g3refstart) {   // a new project credited to this customer
+      if (window.P2NewProject && window.P2NewProject.shelve) window.P2NewProject.shelve(c);   // 2.20.0: an unfinished draft is saved to Project drafts first
       try { window.localStorage.removeItem('fm_phase2_draft'); } catch (er) { /* none */ }
       c.ui.draft = null; c.ui.referralFrom = { name: d.g3refstart, from: j.jobCode, customer: j.customer }; c.go('#/new'); return true;
     }

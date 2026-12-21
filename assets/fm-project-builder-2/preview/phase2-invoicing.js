@@ -19,7 +19,7 @@
   function panel(c, j) {
     if (j.stage === 'quote' || j.stage === 'lost') return '';
     var esc = c.esc, u = c.ui.iv && c.ui.iv.job === j.jobCode ? c.ui.iv : null;
-    if (!IV.issued(j)) return '<div class="fmp1-note fmp1-note--info iv-panel"><span><b>The invoices haven\'t been issued.</b> Issuing numbers them (' + esc(j.jobCode) + '-1, -2 …) and splits the sales tax across them, so they can go to the customer and to finance.</span><button class="fmp1-btn fmp1-btn--primary" data-ivissue>Issue the invoices</button></div>';
+    if (!IV.issued(j)) return '<div class="fmp1-note fmp1-note--info iv-panel"><span><b>The invoices haven\'t been issued.</b> Issue them to give each one its number (' + esc(j.jobCode) + '-1, -2 …) and its share of the sales tax. Then they can go to the customer and to finance.</span><button class="fmp1-btn fmp1-btn--primary" data-ivissue>Issue the invoices</button></div>';
     var ready = IV.readyList(j, c.TODAY), out = '';
     if (ready.length) {
       var sending = u && u.mode === 'customer', m = window.P2Emails ? (function () { var b = window.P2Emails.build(c, j, 'invoice', { invoices: ready }); return { to: b.to, subject: b.subject, body: b.body, mailto: window.FMEmails.mailto(b.to, b) }; })() : IV.customerEmail(j, ready, c.me().name + ', Fremont Makers');
@@ -102,7 +102,7 @@
     var payLine = function (x) { return c.money(x.amountCents) + ' · ' + esc(METHOD[x.method] || x.method) + (x.reference ? ' ' + esc(x.reference) : '') + ' · ' + esc(x.number) + ' · ' + esc(c.longDate(x.date)) + ' · by ' + esc(x.by); };
     var key = function (x) { return esc(x.jobCode + '|' + x.invId + '|' + x.idx); };
     var card = function (title, n, items, empty, note) { return '<div class="fmp1-card p2-pad iv-desk-card"><span class="fmp1-eyebrow">' + title + ' · ' + n + '</span>' + (note ? '<p class="p2-small fmp1-faint iv-desk-note">' + note + '</p>' : '') + (items ? '<ul class="p2-list">' + items + '</ul>' : '<p class="p2-small fmp1-muted">' + empty + '</p>') + '</div>'; };
-    var toCustomer = d.issue.map(function (x) { return li(jobLink(x), 'Not issued yet: issuing numbers them and splits the sales tax', open(x, 'Issue')); }).join('') +
+    var toCustomer = d.issue.map(function (x) { return li(jobLink(x), 'Not issued yet. Issue them to number them and split the sales tax.', open(x, 'Issue')); }).join('') +
       d.send.map(function (x) { return li(jobLink(x), esc(x.numbers.join(', ')) + ' ready to send', open(x, 'Send', true)); }).join('');
     var toFinance = d.finance.map(function (x) { return li(jobLink(x), 'Executed agreement and every invoice, to ' + esc(window.P2Invoicing.financeName(c) || window.P2Invoicing.financeTo(c)), open(x, 'Send', true)); }).join('');
     var verify = d.verify.map(function (x) { return li(jobLink(x), payLine(x), me.access === 'full' && me.name !== x.by ? '<button class="fmp1-btn fmp1-btn--primary" data-pvfy="' + key(x) + '">Verify</button>' : '<span class="p2-small fmp1-faint">' + (me.name === x.by ? 'Someone else verifies' : 'Full access verifies') + '</span>'); }).join('');
@@ -111,19 +111,19 @@
 
     var rows = IV.trace(c.store.jobs(), c.TODAY).filter(function (r) { return f === 'all' || (f === 'paid' ? r.paid : f === 'overdue' ? r.state.key === 'overdue' : !r.paid); });
     var step = function (on, label, date, warn) { return '<li class="iv-step' + (on ? ' is-on' : '') + (warn ? ' is-warn' : '') + '"><span class="iv-dot" aria-hidden="true"></span><span class="iv-step-k">' + label + '</span><span class="iv-step-d">' + (on ? esc(date ? c.longDate(date) : 'Yes') : warn ? 'Overdue' : '—') + '</span></li>'; };
-    var table = rows.length ? '<div class="p2-scroll"><table class="p2-table iv-trace"><thead><tr><th>Invoice</th><th class="r">Amount</th><th class="r">Open</th><th>Trace</th></tr></thead><tbody>' + rows.map(function (r) {
+    var table = rows.length ? '<div class="p2-scroll"><table class="p2-table iv-trace"><thead><tr><th>Invoice</th><th class="r">Amount</th><th class="r">Open</th><th>Where it stands</th></tr></thead><tbody>' + rows.map(function (r) {
       return '<tr><td><a href="#/job/' + encodeURIComponent(r.jobCode) + '/invoices"><b>' + esc(r.number || r.label) + '</b></a><br><span class="p2-small">' + esc(r.customer) + (r.project ? ' · ' + esc(r.project) : '') + '</span><br><span class="p2-small fmp1-faint">' + (r.dueDate ? 'Due ' + esc(c.longDate(r.dueDate)) : '') + '</span></td>' +
         '<td class="r">' + c.money(r.amountCents) + '</td><td class="r">' + (r.paid ? '<span class="fmp1-faint">—</span>' : c.money(r.amountCents - r.paidCents)) + '</td>' +
         '<td><ol class="iv-track" aria-label="Where ' + esc(r.number || r.label) + ' is">' + step(r.issued, 'Issued', null) + step(!!r.sentAt, 'To customer', r.sentAt, r.state.key === 'overdue') + step(!!r.financeAt, 'To finance', r.financeAt) + step(r.paid, 'Paid', r.paidAt) +
         step(r.paid && !r.toVerify, 'Verified', null) + '</ol>' + (r.toVerify ? '<span class="p2-small iv-flag">' + (r.paid ? 'Paid, waiting for verification (' + r.toVerify + ' payment' + (r.toVerify > 1 ? 's' : '') + ')' : r.toVerify + ' payment' + (r.toVerify > 1 ? 's' : '') + ' waiting for verification') + '</span>' : '') + '</td></tr>';
     }).join('') + '</tbody></table></div>' : '<p class="p2-small fmp1-muted">No invoices here.</p>';
 
-    return '<div class="p2-head"><h1 class="fmp1-h p2-h1">Invoices &amp; payments</h1><p class="p2-sub">What needs doing on every signed job, and where each invoice is, from issued to paid. Payments are verified by someone with full access other than the person who recorded them; card and ACH receipts go right away, check and cash receipts once verified.</p></div>' +
+    return '<div class="p2-head"><h1 class="fmp1-h p2-h1">Invoices &amp; payments</h1><p class="p2-sub">What needs doing on every signed job, and where each invoice is, from issued to paid. Payments are verified by someone with full access other than the person who recorded them; a card or ACH receipt is ready to email as soon as the payment is recorded, a check or cash receipt once it\'s verified. <b>Email receipt</b> opens your mail app with it filled in.</p></div>' +
       (c.ui.ivNote ? '<div class="fmp1-note fmp1-note--info p2-small" role="status"><span>' + esc(c.ui.ivNote) + '</span></div>' : '') +
       '<div class="sh-cols">' + card('To customers', d.issue.length + d.send.length, toCustomer, 'Every invoice that\'s due has gone out.') + card('To finance', d.finance.length, toFinance, 'Every executed package has gone to finance.') +
         card('Payments to verify', d.verify.length, verify, 'Nothing waiting to verify.') + card('Receipts to send', d.receipt.length, receipts, 'Every receipt has gone out.') +
         (d.overdue.length ? card('Overdue', d.overdue.length, overdue, '') : '') + '</div>' +
-      '<div class="fmp1-card p2-pad iv-trace-card"><div class="p2-between"><span class="fmp1-eyebrow">Invoice trace</span><div class="p2-chips" role="group" aria-label="Show">' + Object.keys(TRACE_FILTER).map(function (k) { return '<button class="fmp1-btn" data-ivfilter="' + k + '" aria-pressed="' + (f === k) + '">' + TRACE_FILTER[k] + '</button>'; }).join('') + '</div></div>' + table + '</div>';
+      '<div class="fmp1-card p2-pad iv-trace-card"><div class="p2-between"><span class="fmp1-eyebrow" title="Each invoice from issued to paid">Every invoice, issued to paid</span><div class="p2-chips" role="group" aria-label="Show">' + Object.keys(TRACE_FILTER).map(function (k) { return '<button class="fmp1-btn" data-ivfilter="' + k + '" aria-pressed="' + (f === k) + '">' + TRACE_FILTER[k] + '</button>'; }).join('') + '</div></div>' + table + '</div>';
   }
 
   /* Verify and receipt work from the job's Invoices tab and from Invoices & payments. */

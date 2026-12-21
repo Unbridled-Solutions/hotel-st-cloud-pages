@@ -16,7 +16,7 @@
   if (isNode) module.exports = api; else root.FMStore = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (FM) {
   'use strict';
-  var VERSION = '0.2.0-phase2';
+  var VERSION = '0.3.0-phase2';   // 0.3.0: project drafts (state.projectDrafts, 2.20.0)
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
   /*
@@ -194,6 +194,28 @@
 
   var METHODS = { check: 'Check', ach: 'ACH / bank transfer', card: 'Card', cash: 'Cash' };
 
+  /* ===== Project drafts (2.20.0, FIX-PLAN item 31, HANDOFF §56) =====
+     A New project form that someone leaves partway is kept in state.projectDrafts (added when the first one is saved), shared with
+     everyone and labeled with who started it. A draft is not a job: it never counts in the Dashboard, Pipeline or any total. It stays
+     until someone continues it into a project or deletes it. */
+  var DRAFT_STEPS = ['Customer', 'Homes', 'Cabinets', 'Price', 'Review'];
+  function draftCustomer(d) { return d ? String(d.customer === '__new' ? d.newCustomer || '' : d.customer || '').trim() : ''; }
+  function draftLines(d) { return ((d && d.models) || []).reduce(function (n, m) { return n + ((m && m.lines) || []).length; }, 0); }
+  function hasDraftWork(d) { return !!(d && (draftCustomer(d) || String(d.project || '').trim() || draftLines(d))); }
+  function draftName(d) {
+    var cu = draftCustomer(d), pr = String((d && d.project) || '').trim();
+    return cu && pr ? cu + ' · ' + pr : cu || pr || 'Untitled draft';
+  }
+  function draftSummary(d) {
+    var step = Math.max(0, Math.min(DRAFT_STEPS.length - 1, +(d && d.step) || 0)), lines = draftLines(d);
+    var homes = ((d && d.models) || []).reduce(function (n, m) { return n + (+(m && m.qty) || 0); }, 0);
+    var bits = ['Step ' + (step + 1) + ' of ' + DRAFT_STEPS.length + ' · ' + DRAFT_STEPS[step]];
+    if (lines) bits.push(lines + ' cabinet line' + (lines === 1 ? '' : 's'));
+    if (homes > 1) bits.push(homes + ' homes');
+    return { id: d && d.draftId, customer: draftCustomer(d), project: String((d && d.project) || '').trim(), startedBy: (d && d.startedBy) || 'unknown', startedAt: (d && d.startedAt) || null,
+      updatedBy: (d && (d.updatedBy || d.startedBy)) || 'unknown', updatedAt: (d && (d.updatedAt || d.startedAt)) || null, step: step, stepName: DRAFT_STEPS[step], progress: bits.join(' · ') };
+  }
+
   function create(opts) {
     opts = opts || {};
     var storage = opts.storage || null;
@@ -303,6 +325,35 @@
         state.requests[i] = clone(req); if (text) log('REQUESTS', text, by, at); save();
         return { ok: true, request: state.requests[i] };
       },
+      /* Project drafts (2.20.0): see draftSummary above. Never part of jobs(), so never in any total. */
+      projectDrafts: function () {
+        return (state.projectDrafts || []).slice().sort(function (a, b) { return String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')); });
+      },
+      projectDraft: function (id) { return (state.projectDrafts || []).filter(function (x) { return x.draftId === id; })[0] || null; },
+      saveProjectDraft: function (draft, by, at) {
+        if (!hasDraftWork(draft)) return { ok: false, error: 'Add the customer or a project name first.' };
+        var when = at || new Date().toISOString(), d = clone(draft); delete d.errors;
+        state.projectDrafts = state.projectDrafts || [];
+        var i = d.draftId ? state.projectDrafts.map(function (x) { return x.draftId; }).indexOf(d.draftId) : -1, created = i < 0;
+        if (created) {
+          if (!d.draftId) d.draftId = 'PD-' + when.replace(/\D/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
+          d.startedBy = d.startedBy || by || 'unknown'; d.startedAt = d.startedAt || when;
+        } else { d.startedBy = state.projectDrafts[i].startedBy; d.startedAt = state.projectDrafts[i].startedAt; }
+        d.updatedBy = by || 'unknown'; d.updatedAt = when;
+        if (created) { state.projectDrafts.unshift(d); log('DRAFTS', 'Project draft started by ' + d.startedBy + ': ' + draftName(d) + '.', by, when); }
+        else state.projectDrafts[i] = d;
+        save();
+        return { ok: true, draft: d, created: created };
+      },
+      /* why: 'created' (it became a project) or 'deleted' */
+      removeProjectDraft: function (id, why, by, at, jobCode) {
+        var i = (state.projectDrafts || []).map(function (x) { return x.draftId; }).indexOf(id);
+        if (i < 0) return { ok: false, error: 'That draft is gone; someone may have just continued or deleted it.' };
+        var d = state.projectDrafts.splice(i, 1)[0];
+        log(jobCode || 'DRAFTS', why === 'created' ? 'Project draft ' + draftName(d) + ' (started by ' + d.startedBy + ') became ' + jobCode + '.' : 'Project draft deleted by ' + (by || 'unknown') + ': ' + draftName(d) + ' (started by ' + d.startedBy + ').', by, at);
+        save();
+        return { ok: true, draft: d };
+      },
       /* Wholesale Cabinets mail-in (FMMailIn, HANDOFF §46): emails read from the forwarding inbox. Kept in their own list (state.mailIn,
          added when the first one arrives), never deleted; logged under 'MAIL'. An item never holds the raw email. */
       mailIn: function () { return state.mailIn || []; },
@@ -373,7 +424,7 @@
         var inv = j.invoices.filter(function (x) { return x.id === invId; })[0]; if (!inv) return { ok: false, error: 'No invoice ' + invId + '.' };
         var pay = (inv.payments || [])[index]; if (!pay) return { ok: false, error: 'No such payment.' };
         var ref = String(reference || '').trim();
-        if (!ref) return { ok: false, error: 'Enter the check number.' };
+        if (!ref) return { ok: false, error: pay.method && pay.method !== 'check' ? 'Enter the last 4 digits or a reference.' : 'Enter the check number.' };
         if (String(pay.reference || '').trim()) return { ok: false, error: 'This payment already has ' + pay.reference + '.' };
         var r = this.update(code, function (x) {
           x.invoices.forEach(function (v) { if (v.id === invId) { v.payments[index].reference = ref; if (!v.payments[index].method) v.payments[index].method = 'check'; } });
@@ -392,5 +443,5 @@
     };
   }
 
-  return { VERSION: VERSION, seed: seed, upgrade: upgrade, toBooks: toBooks, counts: counts, charges: charges, part: part, create: create, browserStorage: browserStorage, METHODS: METHODS };
+  return { VERSION: VERSION, hasDraftWork: hasDraftWork, draftSummary: draftSummary, draftName: draftName, seed: seed, upgrade: upgrade, toBooks: toBooks, counts: counts, charges: charges, part: part, create: create, browserStorage: browserStorage, METHODS: METHODS };
 }));

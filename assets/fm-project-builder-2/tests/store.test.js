@@ -256,5 +256,36 @@ test('payment received after the import date: saved data keeps its old today, se
   eq(s.recordPayment('FM-2609-276', s.job('FM-2609-276').invoices[0].id, { amountCents: 1, date: '2026-12-05', method: 'check', reference: 'x' }, 'Linds').ok, false, 'tomorrow still refused');
 });
 
+/* Project drafts (2.20.0, HANDOFF §56) */
+function npDraft(over) { return Object.assign({ step: 2, customer: '__new', newCustomer: 'TEST Draft Homes', project: 'TEST kitchen delete me', models: [{ id: 'm1', qty: 3, lines: [{ sku: 'B24' }, { sku: 'W3030' }] }], errors: ['x'] }, over || {}); }
+test('a project draft is shared, labeled with who started it, and keeps that label when someone else saves it', function () {
+  var s = fresh(), jobsBefore = s.jobs().length, r = s.saveProjectDraft(npDraft(), 'Kelsey', '2026-12-21T10:00:00Z');
+  ok(r.ok && r.created, r.error); ok(/^PD-/.test(r.draft.draftId), r.draft.draftId); eq(r.draft.errors, undefined, 'errors are not kept');
+  var r2 = s.saveProjectDraft(Object.assign({}, r.draft, { step: 3 }), 'Lindsay', '2026-12-21T11:00:00Z');
+  ok(r2.ok && !r2.created); eq(s.projectDrafts().length, 1);
+  var sum = ST.draftSummary(s.projectDraft(r.draft.draftId));
+  eq([sum.customer, sum.project, sum.startedBy, sum.startedAt, sum.updatedBy, sum.progress], ['TEST Draft Homes', 'TEST kitchen delete me', 'Kelsey', '2026-12-21T10:00:00Z', 'Lindsay', 'Step 4 of 5 · Price · 2 cabinet lines · 3 homes']);
+  eq(s.jobs().length, jobsBefore, 'a draft is never a job'); eq(s.jobs({ all: true }).length, jobsBefore + 0, 'not even with all');
+  ok(s.log().some(function (l) { return /Project draft started by Kelsey: TEST Draft Homes · TEST kitchen delete me/.test(l.text); }), 'logged once when started');
+});
+test('an empty form is not a draft; drafts list newest first; delete and continue-to-project remove it and log why', function () {
+  var s = fresh();
+  eq(s.saveProjectDraft({ step: 0, customer: '', project: '', models: [{ lines: [] }] }, 'Kelsey').ok, false);
+  var a = s.saveProjectDraft(npDraft({ project: 'A' }), 'Kelsey', '2026-12-20T10:00:00Z').draft, b = s.saveProjectDraft(npDraft({ project: 'B' }), 'Tim', '2026-12-21T10:00:00Z').draft;
+  eq(s.projectDrafts().map(function (d) { return d.project; }), ['B', 'A']);
+  var del = s.removeProjectDraft(a.draftId, 'deleted', 'Lindsay'); ok(del.ok);
+  ok(/Project draft deleted by Lindsay: TEST Draft Homes · A \(started by Kelsey\)/.test(s.log()[0].text), s.log()[0].text);
+  ok(s.removeProjectDraft(b.draftId, 'created', 'Tim', null, 'FM-TEST-1').ok); ok(/became FM-TEST-1/.test(s.log()[0].text), s.log()[0].text);
+  eq(s.projectDrafts().length, 0); eq(s.removeProjectDraft(b.draftId, 'deleted', 'Tim').ok, false, 'a second delete says it is gone');
+  eq(ST.draftName({ customer: 'Willow Creek Estates', project: '' }), 'Willow Creek Estates'); eq(ST.draftName({}), 'Untitled draft');
+});
+test('drafts are saved through the storage adapter and come back on the next load', function () {
+  var saved = null, s = ST.create({ seed: SEED, storage: { load: function () { return null; }, save: function (st) { saved = JSON.parse(JSON.stringify(st)); } } });
+  s.saveProjectDraft(npDraft(), 'Kelsey');
+  ok(saved && saved.projectDrafts && saved.projectDrafts.length === 1, 'the adapter got state.projectDrafts');
+  var s2 = ST.create({ seed: SEED, storage: { load: function () { return saved; }, save: function () {} } });
+  eq(s2.projectDrafts()[0].startedBy, 'Kelsey');
+});
+
 console.log((results.length - failed) + ' passed, ' + failed + ' failed');
 if (isNode && failed) process.exit(1);
