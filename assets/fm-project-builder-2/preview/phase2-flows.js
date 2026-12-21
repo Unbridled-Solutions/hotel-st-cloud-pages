@@ -148,7 +148,7 @@
       '<button class="fmp1-btn fmp1-btn--primary" data-npblank>Start a blank project</button></div>' + note +
       '<h2 class="fmp1-h" style="font-size:20px;margin-top:18px">Project drafts</h2>' +
       '<p class="p2-small fmp1-faint">Everyone sees every draft. A draft stays here until someone continues it into a project or deletes it, and it never counts in the Dashboard, Pipeline or any total.</p>' +
-      '<div class="fmp1-card"><table class="p2-table"><thead><tr><th>Customer</th><th>Project</th><th>Started by</th><th>Last saved</th><th>How far</th><th class="r"><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+      '<div class="fmp1-card fmp1-table-wrap"><table class="fmp1-table p2-table p2-drafts"><thead><tr><th>Customer</th><th>Project</th><th>Started by</th><th>Last saved</th><th>How far</th><th class="r"><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
   }
 
   function draftHasWork(d) { return !!(d && (d.customer || d.project || d.models.some(function (m) { return m.lines.length; }))); }

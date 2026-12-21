@@ -1,9 +1,16 @@
 # Project Builder: release notes (new entries)
 
-**New in this package: the Dec 21 · v2.20.0 entry at the top. It follows v2.19.1 (Dec 21), which should already be on the page; if it is not, publish the entries under it too.**
+**New in this package: the Dec 21 · v2.20.1 entry at the top. It follows v2.20.0 (Dec 21), which should already be on the page; if it is not, publish the entries under it too.**
 
 These go **at the top** of https://tools.fremontmakers.com/release-notes, newest first, above the 26 Oct entries. Don't change or remove the older entries. They describe the **new Project Builder at /projectbuilder**: label them that way and publish them when it goes live, or now marked "coming with the new Project Builder" if the owner prefers.
 
+
+## Dec 21, 2026 · v2.20.1 · page fingerprint 7951b8d6…d21c
+**A tidier Project drafts list**
+- **New project:** the **Project drafts** list now looks like the other lists in the tool, with clear columns, spacing and headings. It had come out squished in 2.20.0.
+- **Invoices & payments:** the **Every invoice, issued to paid** list gets the same tidy look.
+- **New project:** typing a decimal in a percent box (for example a markup of 8.7) keeps what you type.
+- Reload the page (close old tabs) to get this.
 
 ## Dec 21, 2026 · v2.20.0 · page fingerprint 7951b8d6…d21c
 **Project drafts you can find again, and plainer words across the tool**
