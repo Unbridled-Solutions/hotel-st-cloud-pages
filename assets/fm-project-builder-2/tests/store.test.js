@@ -212,6 +212,13 @@ test('nothing entered gets lost: a pending server save is journaled in the brows
   eq([st.status().pending, journal], [0, null]);
 });
 
+
+test('2.19.1 (FIX-PLAN item 1): jobs imported from the old tool carry legacy, so their unnumbered invoices still count as owed', function () {
+  var b = fresh().books(), w = b.filter(function (x) { return x.jobCode === 'FM-2609-276'; })[0];
+  eq([w.legacy, w.invoices.some(function (i) { return i.number; })], [true, false]);
+  eq(BK.depositsDue(b, '2026-10-27').groups.reduce(function (t, g) { return t.concat(g.items.map(function (x) { return x.jobCode; })); }, []).indexOf('FM-2609-276') >= 0, true);
+});
+
 console.log('store.test.js\n' + results.join('\n'));
 
 test('saved data picks up documents added later (Braddy change order 1 PDF) and keeps uploads', function () {

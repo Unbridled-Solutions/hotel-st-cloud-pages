@@ -188,7 +188,8 @@
     return { jobCode: job.jobCode, customer: job.customer, project: job.projectName, stage: job.stage,
       contractedOn: job.contractedOn || null, quoteDate: job.quoteDate || null, deliveryDate: job.deliveryDate || null,
       contractCents: s.currentCents, taxCents: job.taxCents || 0, costCents: job.costCents == null ? null : job.costCents,
-      absorbedCents: job.absorbedCents || 0, actualCostCents: actualCost(job), invoices: job.invoices, testVoid: !!job.testVoid, charges: charges(job) };
+      absorbedCents: job.absorbedCents || 0, actualCostCents: actualCost(job), invoices: job.invoices, testVoid: !!job.testVoid, charges: charges(job),
+      legacy: !!(job.source && job.source.system === 'legacy') };   /* 2.19.1: imported jobs were invoiced in the old tool (FMBooks.isIssued) */
   }
 
   var METHODS = { check: 'Check', ach: 'ACH / bank transfer', card: 'Card', cash: 'Cash' };

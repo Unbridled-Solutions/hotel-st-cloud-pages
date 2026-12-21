@@ -227,6 +227,45 @@ test('data warnings on Willow Creek', function () {
   eq(b, ['email', 'ref-FM-2609-314-inv1']);
 });
 
+
+/* ---------- 2.19.1 · FIX-PLAN items 4 and 5: the deposit waits for a verified payment ---------- */
+function signedJob(pays) {
+  return { jobCode: 'T-1', stage: 'contract_signed', invoices: [{ id: 'd', label: 'Invoice 1', role: 'deposit', amountCents: 50000, status: 'open', dueDate: TODAY, payments: pays || [] },
+    { id: 'f', label: 'Invoice 2', role: 'progress', amountCents: 50000, status: 'open', dueDate: TODAY, payments: [] }], changeOrders: [], history: [] };
+}
+var CHECK = { amountCents: 50000, date: TODAY, method: 'check', reference: '1001', by: 'Lindsay Wyss' };
+test('item 4: "Confirm deposit received" waits until someone else verifies the payment; the factory order stays locked', function () {
+  var j = signedJob([Object.assign({}, CHECK)]);
+  var a = FM.availableActions(j).filter(function (x) { return x.id === 'deposit'; })[0];
+  eq([a.blockedReason, a.canOverride], ['Deposit recorded, waiting for verification by someone else.', true]);
+  var r = FM.applyAction(j, 'deposit', { date: TODAY }, 'Lindsay Wyss');
+  eq([r.ok, r.error], [false, 'Deposit recorded, waiting for verification by someone else.']);
+  eq(FM.depositUnverified(j), 1);
+  eq(FM.availableActions(signedJob()).filter(function (x) { return x.id === 'deposit'; })[0].canOverride, false, 'not paid: no override');
+  var v = signedJob([Object.assign({}, CHECK, { verified: { by: 'Kristy Slaughenhaupt' } })]), ok2 = FM.applyAction(v, 'deposit', { date: TODAY }, 'Lindsay Wyss');
+  eq([ok2.ok, ok2.job.stage, FM.availableActions(ok2.job)[0].id], [true, 'deposit_paid', 'order']);
+  eq(FM.availableActions(v).filter(function (x) { return x.id === 'deposit'; })[0].blockedReason, null);
+});
+test('item 4: an owner (full access) can override with a reason, and the override is logged; without one, it\'s refused', function () {
+  var j = signedJob([Object.assign({}, CHECK)]);
+  eq(FM.applyAction(j, 'deposit', { date: TODAY, override: true, access: 'full' }, 'Tim').error, 'Say why it can\'t wait for verification. The reason is logged.');
+  eq(FM.applyAction(j, 'deposit', { date: TODAY, override: true, access: 'coordinator', reason: 'x' }, 'Tim').error, 'Only an owner (full access) can confirm it before the payment is verified.');
+  var r = FM.applyAction(j, 'deposit', { date: TODAY, override: true, access: 'full', reason: 'Cashier\'s check, bank confirmed by phone' }, 'Tim');
+  eq([r.ok, r.job.stage], [true, 'deposit_paid']);
+  eq(r.job.history[0].override, { what: 'Deposit recorded, waiting for verification by someone else', reason: 'Cashier\'s check, bank confirmed by phone', by: 'Tim' });
+  eq(j.stage, 'contract_signed', 'original untouched');
+});
+test('item 4: payments from before 2.17 (no "recorded by") count as checked, so imported jobs aren\'t held', function () {
+  var j = signedJob([{ amountCents: 50000, date: TODAY, method: 'check', reference: '5547' }]);
+  eq(FM.applyAction(j, 'deposit', { date: TODAY }, 'L').ok, true);
+});
+test('item 5: one status per invoice: paid but not verified reads "Paid, waiting for verification"', function () {
+  var inv = signedJob([Object.assign({}, CHECK)]).invoices[0];
+  eq(FM.invoiceState(inv, TODAY), { key: 'paid', label: 'Paid, waiting for verification', days: 0, verifying: 1 });
+  inv.payments[0].verified = { by: 'K' };
+  eq(FM.invoiceState(inv, TODAY), { key: 'paid', label: 'Paid', days: 0 });
+});
+
 /* ---------- report ---------- */
 var summary = 'Phase 1 ledger · ' + FM.VERSION + '\n' + results.join('\n') + '\n' + (results.length - failed) + ' passed, ' + failed + ' failed';
 if (isNode) { console.log(summary); if (failed) process.exitCode = 1; }

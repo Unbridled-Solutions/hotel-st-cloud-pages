@@ -17,7 +17,8 @@ function eq(a, b, msg) {
 function ok(v, msg) { if (!v) throw new Error(msg || 'expected truthy'); }
 
 var TODAY = '2026-10-28';
-function inv(id, role, amt, due, pays) { return { id: id, label: id, role: role, amountCents: amt, dueDate: due, status: 'open', payments: pays || [] }; }
+/* 2.19.1: invoices on signed jobs are issued (numbered); the quote tests below take the number off. */
+function inv(id, role, amt, due, pays) { return { id: id, number: 'FM-' + id.replace(/ /g, '-'), label: id, role: role, amountCents: amt, dueDate: due, status: 'open', payments: pays || [] }; }
 var JOBS = [
   { jobCode: 'A', customer: 'Alpha', project: 'A1', stage: 'factory_ordered', contractedOn: '2026-09-16', quoteDate: '2026-09-10', deliveryDate: '2026-11-09',
     contractCents: 1000000, taxCents: 80000, costCents: 500000, absorbedCents: 20000,
@@ -90,6 +91,72 @@ test('dashboard: key numbers, to-dos and upcoming deliveries', function () {
   ok(/A prog is 8 days overdue/.test(d.attention[0].text), d.attention[0].text);
   eq([d.attention[0].kind, d.attention[0].status, d.attention[0].title, d.attention[0].action, d.attention[0].tab], ['overdue', 'Overdue', 'Invoice overdue', 'Record payment', 'invoices']);
   eq(d.deliveries, [{ jobCode: 'A', customer: 'Alpha', project: 'A1', deliveryDate: '2026-11-09', balanceCents: 500000 }]);
+});
+
+
+/* ---------- 2.19.1 · FIX-PLAN items 1, 5 and 6 ---------- */
+/* The Dec 13 review: Wendy and Rod were quotes, yet the Dashboard showed Wendy's planned invoices as "overdue" and "Deposit needed",
+   and Rod's in "Coming due in 14 days". Money is owed only on an issued invoice of a signed job (the Invoice trace's rule). */
+var QJOBS = JSON.parse(JSON.stringify(JOBS));
+QJOBS[1].invoices = [inv('W dep', 'deposit', 150000, '2026-10-26'), inv('W final', 'progress', 250000, '2026-11-02')];   // Wendy: a quote, planned invoices
+QJOBS[1].invoices.forEach(function (i) { delete i.number; });
+QJOBS.push({ jobCode: 'R', customer: 'Rod', project: 'R1', stage: 'quote', quoteDate: '2026-10-20', contractCents: 348037, taxCents: 0, costCents: null, invoices: [Object.assign(inv('R dep', 'deposit', 348037, '2026-11-03'), { number: undefined })] });
+
+test('item 1: invoices on unsigned quotes are not owed: not overdue, not due in 14 days, no "Deposit needed"; shown apart as quotes out', function () {
+  var d = BK.depositsDue(QJOBS, TODAY), dash = BK.dashboard(QJOBS, TODAY), base = BK.dashboard(JOBS, TODAY), k = {};
+  eq([d.count, d.totalCents], [4, 700000]);
+  eq(d.groups[0].items.map(function (x) { return x.label; }), ['A prog', 'D dep']);
+  eq(d.factoryHolds.map(function (x) { return x.label; }), ['D dep']);
+  eq(d.quotesOut, { count: 3, cents: 748037, jobs: 2 });
+  dash.kpis.forEach(function (x) { k[x.key] = x; });
+  eq(k.due14.cents, 200000);
+  eq(k.due14.note, 'Signed jobs only · Quotes out: $7,480.37, not owed yet');
+  eq(dash.attention.map(function (a) { return a.kind + ' ' + a.customer; }), base.attention.map(function (a) { return a.kind + ' ' + a.customer; }));
+  ok(!dash.attention.some(function (a) { return a.customer === 'Beta' || a.customer === 'Rod'; }));
+});
+
+test('item 1: a signed job\'s invoice that isn\'t issued yet isn\'t counted as owed, but its deposit still holds the factory order', function () {
+  var J = JSON.parse(JSON.stringify(JOBS)); J[3].invoices.forEach(function (i) { delete i.number; });
+  var d = BK.depositsDue(J, TODAY);
+  eq([d.count, d.totalCents], [2, 500000]);
+  eq(d.notIssued.map(function (x) { return x.label; }), ['D dep', 'D final']);
+  eq(d.factoryHolds.map(function (x) { return [x.label, !!x.notIssued]; }), [['D dep', true]]);
+  var t = BK.dashboard(J, TODAY).attention.filter(function (a) { return a.kind === 'deposit'; })[0];
+  eq([t.customer, t.amountCents, t.detail], ['Delta', 100000, 'Issue the invoices, then collect the deposit. The factory order can\'t be placed until it\'s in.']);
+});
+
+test('item 1: a job imported from the old tool was invoiced there, so its open invoices still count', function () {
+  var J = JSON.parse(JSON.stringify(JOBS)); J[3].legacy = true; J[3].invoices.forEach(function (i) { delete i.number; });
+  eq([BK.depositsDue(J, TODAY).count, BK.depositsDue(J, TODAY).totalCents], [4, 700000]);
+});
+
+test('items 4–5: a deposit paid with a payment nobody has verified yet: not "Collect deposit", but "waiting for verification"', function () {
+  var J = JSON.parse(JSON.stringify(JOBS)); J[3].invoices[0].payments = [{ amountCents: 100000, date: '2026-10-27', method: 'check', reference: '1001', by: 'Lindsay' }];
+  var d = BK.depositsDue(J, TODAY);
+  eq(d.groups[0].items.map(function (x) { return x.label; }), ['A prog']);
+  eq(d.factoryHolds.map(function (x) { return [x.label, x.waitingVerify, x.verifyCents]; }), [['D dep', 1, 100000]]);
+  var t = BK.dashboard(J, TODAY).attention.filter(function (a) { return a.customer === 'Delta' && a.tone === 'alert'; });
+  eq(t.map(function (a) { return [a.kind, a.title, a.status]; }), [['verifyDeposit', 'Deposit paid, waiting for verification', 'Verify']]);
+  ok(/waiting for verification by someone else/.test(t[0].detail), t[0].detail);
+  J[3].invoices[0].payments[0].verified = { by: 'Kristy', at: '2026-10-28' };
+  eq(BK.depositsDue(J, TODAY).factoryHolds.length, 0);
+});
+
+test('item 6: reconcile flags a payment with no check number or reference, and a payment not verified yet', function () {
+  var J = JSON.parse(JSON.stringify(JOBS));
+  J[3].costCents = 90000;
+  J[3].invoices[0].payments = [{ amountCents: 60000, date: '2026-10-26', method: 'card', reference: '', by: 'Lindsay' },
+                               { amountCents: 40000, date: '2026-10-27', method: 'check', reference: '1002', by: 'Lindsay', verified: { by: 'Kristy' } }];
+  var r = BK.reconcile(J), d = r.rows[1];
+  eq(d.issues.map(function (i) { return i.kind; }), ['reference', 'unverified']);
+  eq(d.issues.map(function (i) { return i.text; }), ['D dep: payment of $600.00 on Oct 26, 2026 has no reference.',
+    'D dep: payment of $600.00 on Oct 26, 2026 isn\'t verified yet. Someone other than Lindsay (who recorded it) needs to verify it.']);
+  eq([d.clean, r.cleanCount, r.rows.length], [false, 0, 2]);
+  J[3].invoices[0].payments[0].reference = 'Visa 4242'; J[3].invoices[0].payments[0].verified = { by: 'Kristy' };
+  eq(BK.reconcile(J).rows[1].clean, true);
+  /* the Dec 13 test job: "3 of 3 check out" with 3 unverified payments, 2 with no reference */
+  var dash = BK.dashboard(J, TODAY);
+  ok(!dash.attention.some(function (a) { return a.kind === 'unverified'; }), 'verify tasks come from FMInvoicing.todo, not twice');
 });
 
 console.log('books.test.js\n' + results.join('\n'));

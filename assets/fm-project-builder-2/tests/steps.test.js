@@ -4,6 +4,7 @@ var STP = isNode ? require('../src/fm-phase2-steps.js') : globalThis.FMSteps;
 var SG = isNode ? require('../src/fm-phase2-sign.js') : globalThis.FMSign;
 var results = [], failed = 0;
 function test(name, fn) { try { fn(); results.push('  ok   ' + name); } catch (e) { failed++; results.push('  FAIL ' + name + '\n         ' + e.message); } }
+function ok(v, msg) { if (!v) throw new Error(msg || 'expected truthy'); }
 function eq(a, b, msg) { var sa = JSON.stringify(a), sb = JSON.stringify(b); if (sa !== sb) throw new Error((msg ? msg + ': ' : '') + 'expected ' + sb + ', got ' + sa); }
 function base(x) { return Object.assign({ jobCode: 'FM-1', customer: 'Rod', stage: 'quote', contacts: { signer: 'Rod', buyerEmail: 'rod@example.com' }, projectName: 'Kitchen', installAddress: '1 Main St, Cañon City, CO 81212', deliveryDate: '2027-01-15', models: [{ name: 'Kitchen', lines: [] }] }, x || {}); }
 function states(r) { return r.steps.map(function (s) { return s.state[0]; }).join(''); }
@@ -27,7 +28,8 @@ test('approved design: add SKUs, approve the estimate, then build and send the c
 test('after signing: deposit, factory order, delivery, final payment, close out', function () {
   eq(STP.of(base({ stage: 'contract_signed' })).next.text, 'Collect the deposit');
   eq(STP.of(base({ stage: 'deposit_paid' })).next.action, 'factory');
-  eq([states(STP.of(base({ stage: 'delivered' }))), STP.of(base({ stage: 'delivered' })).next.text], ['ddddn', 'Collect the final payment']);
+  var dl = base({ stage: 'delivered', invoices: [{ id: 'i2', role: 'progress', amountCents: 100, status: 'open', payments: [] }] });   // 2.19.1: "Collect" only when something is owed
+  eq([states(STP.of(dl)), STP.of(dl).next.text], ['ddddn', 'Collect the final payment']);
   eq(states(STP.of(base({ stage: 'complete' }))), 'ddddd');
 });
 
@@ -48,6 +50,29 @@ test('estimate first (owner, Nov 21): customer + project name is started; contra
   eq(STP.of(j, { estimateStatus: { key: 'approved' } }).next.text, 'Add the install address for the contract');
   eq(STP.of(j, { estimateStatus: { key: 'none' } }).next.text, 'Review and approve the estimate', 'the estimate comes before the contract details');
   eq(STP.of(base({ customer: '', projectName: '' })).next.text, 'Add the customer and a project name');
+});
+
+
+/* ---------- 2.19.1 · FIX-PLAN items 4 and 5: Next up never says "Collect…" when nothing is owed ---------- */
+function pinv(role, amt, pays) { return { id: role, label: role, role: role, amountCents: amt, status: 'open', payments: pays || [] }; }
+var CHK = { amountCents: 50000, date: '2026-12-01', method: 'check', reference: '101', by: 'Lindsay' };
+test('deposit: owed → "Collect the deposit"; paid, not verified → waiting for verification; verified → confirm it (unlocks the factory order)', function () {
+  var j = base({ stage: 'contract_signed', invoices: [pinv('deposit', 50000), pinv('progress', 50000)] });
+  eq(STP.of(j).next.text, 'Collect the deposit');
+  j.invoices[0].payments = [Object.assign({}, CHK)];
+  eq([STP.of(j).next.text, STP.of(j).next.tab, STP.of(j).next.action], ['Deposit recorded, waiting for verification by someone else', 'invoices', undefined]);
+  j.invoices[0].payments[0].verified = { by: 'Kristy' };
+  eq([STP.of(j).next.text, STP.of(j).next.action], ['Deposit paid and verified. Confirm it to unlock the factory order', 'deposit']);
+});
+test('final payment: owed → "Collect the final payment"; $0 with 2 unverified → "Waiting for verification (2 payments)"; all verified → "Paid in full"', function () {
+  var j = base({ stage: 'delivered', invoices: [pinv('deposit', 50000, [Object.assign({}, CHK, { verified: { by: 'Kristy' } })]), pinv('progress', 50000, [Object.assign({}, CHK, { amountCents: 20000 })])] });
+  eq(STP.of(j).next.text, 'Collect the final payment');
+  j.invoices[1].payments.push(Object.assign({}, CHK, { amountCents: 30000, method: 'card', reference: 'Visa 4242' }));
+  eq([STP.of(j).next.text, STP.of(j).next.waiting], ['Waiting for verification (2 payments)', 2]);
+  ok(!/Collect/.test(STP.of(j).next.text));
+  j.invoices[1].payments.forEach(function (p) { p.verified = { by: 'Kristy' }; });
+  eq([STP.of(j).next.text, STP.of(j).next.action], ['Paid in full', 'final']);
+  eq(STP.payState(j), { owedCents: 0, waiting: 0, deposit: { owedCents: 0, waiting: 0 } });
 });
 
 console.log('steps.test.js\n' + results.join('\n'));

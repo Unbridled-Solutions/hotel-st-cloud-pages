@@ -11,6 +11,8 @@
  * 1.1.0 (Nov 21, like TJ's payments): a payment recorded from 2.17 on carries who recorded it; someone else with full access
  *   verifies it. Card and ACH receipts go out right away; check and cash receipts after the payment is verified. trace()
  *   follows every invoice from issued to paid; desk() is the team's list of what to do next.
+ * 1.2.0 (2.19.1, FIX-PLAN item 5): one status per invoice. Paid with a payment nobody has verified yet reads "Paid, waiting for
+ *   verification" on the invoice, the trace and the Dashboard, never just "Paid".
  * Without the server's email, the tool walks the team through it with their mail app; with it, it's one button. HANDOFF §39.
  */
 (function (root, factory) {
@@ -18,7 +20,7 @@
   else root.FMInvoicing = factory();
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   /* Finance: Sara Thorp, sthorp@unbridled.com (owner confirmed Nov 19). Full access can change it on the Users page. */
   var SETTINGS = { financeEmail: 'sthorp@unbridled.com', financeName: 'Sara Thorp' };
   var ORDER = ['quote', 'contract_signed', 'deposit_paid', 'factory_ordered', 'delivered', 'final_paid', 'complete'];
@@ -73,7 +75,7 @@
   function readyList(job, today) { return live(job).filter(function (i) { return ready(job, i, today); }); }
   function stateOf(job, inv, today) {
     var paid = (inv.payments || []).reduce(function (t, p) { return t + p.amountCents; }, 0);
-    if (inv.amountCents > 0 && paid >= inv.amountCents) return { key: 'paid', label: 'Paid' };
+    if (inv.amountCents > 0 && paid >= inv.amountCents) { var uv = (inv.payments || []).filter(needsVerify).length; return uv ? { key: 'paid', label: 'Paid, waiting for verification', verifying: uv } : { key: 'paid', label: 'Paid' }; }
     if (inv.sent) return { key: 'sent', label: 'Sent ' + nice(String(inv.sent.at || '').slice(0, 10)) };
     if (!inv.number) return { key: 'draft', label: 'Not issued' };
     return ready(job, inv, today) ? { key: 'ready', label: 'Ready to send' } : { key: 'later', label: 'Sent at its stage' };
@@ -124,7 +126,7 @@
       if (r.length) out.push({ jobCode: j.jobCode, kind: 'invoice', text: r.length + ' invoice' + (r.length > 1 ? 's' : '') + ' ready to send to ' + j.customer, tab: 'invoices' });
       if (issued(j) && !j.financeSent && j.esign && (j.esign.provider === 'fm' || j.esign.provider === 'outside' || j.esign.state === 'signed_on_paper')) out.push({ jobCode: j.jobCode, kind: 'finance', text: 'Send ' + j.customer + '\'s executed agreement and invoices to finance', tab: 'invoices' });
       var pv = 0, pr = 0; live(j).forEach(function (inv) { (inv.payments || []).forEach(function (p) { if (needsVerify(p)) pv++; if (needsReceipt(p)) pr++; }); });
-      if (pv) out.push({ jobCode: j.jobCode, kind: 'verify', text: pv + ' payment' + (pv > 1 ? 's' : '') + ' from ' + j.customer + ' to verify', tab: 'invoices' });
+      if (pv) out.push({ jobCode: j.jobCode, kind: 'verify', text: 'Paid, waiting for verification: ' + pv + ' payment' + (pv > 1 ? 's' : '') + ' from ' + j.customer, tab: 'invoices' });
       if (pr) out.push({ jobCode: j.jobCode, kind: 'receipt', text: 'Send ' + j.customer + ' ' + (pr > 1 ? pr + ' receipts' : 'a receipt'), tab: 'invoices' });
     });
     return out;

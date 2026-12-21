@@ -81,6 +81,17 @@ test('trace follows each invoice from issued to paid; the desk lists what to do 
   var t2 = job(); t2.testVoid = true; t2.invoices = IV.issue(t2, 'x').invoices; eq(IV.trace([t2], '2026-11-20').length, 0, 'test jobs stay out');
 });
 
+
+test('2.19.1 item 5: one status per invoice: paid but not verified reads "Paid, waiting for verification" on the invoice, the trace and the Dashboard', function () {
+  var j = job(); j.invoices = IV.issue(j, 'x').invoices;
+  j.invoices[0].payments = [{ amountCents: 409542, date: '2026-11-20', method: 'check', reference: '1', by: 'Tayler' }];
+  eq(IV.stateOf(j, j.invoices[0], '2026-11-20'), { key: 'paid', label: 'Paid, waiting for verification', verifying: 1 });
+  eq(IV.trace([j], '2026-11-20')[0].state.label, 'Paid, waiting for verification');
+  eq(IV.todo([j], '2026-11-20').filter(function (t) { return t.kind === 'verify'; })[0].text, 'Paid, waiting for verification: 1 payment from Rod Stambaugh');
+  j.invoices[0].payments[0] = IV.verifyPayment(j.invoices[0].payments[0], { name: 'Kristy', access: 'full' }, 'x').payment;
+  eq(IV.stateOf(j, j.invoices[0], '2026-11-20'), { key: 'paid', label: 'Paid' });
+});
+
 console.log('invoicing.test.js\n' + results.join('\n'));
 console.log((results.length - failed) + ' passed, ' + failed + ' failed');
 if (isNode && failed) process.exit(1);

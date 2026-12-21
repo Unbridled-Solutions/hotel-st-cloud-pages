@@ -295,24 +295,51 @@
         pendingReview(c, m, i) + preview + '</section>';
     }).join('') + '<p class="p2-small fmp1-faint">Sample orders stand in for the supplier PDFs in this preview.</p>';
   }
-  /* 2.17.4: what the reader found in the PDF, shown for review before anything is added to the project */
+  /* 2.17.4: what the reader found in the PDF, shown for review before anything is added to the project.
+     2.19.1 (FIX-PLAN item 30): when the lines don't add up to the PDF's subtotal, the first thing offered is finding the missing line
+     (add it by hand: SKU, qty, unit cost); adding short is a deliberate "Add 13 lines anyway ($32.21 short)" with a second confirm.
+     A price row the reader couldn't match to a SKU shows as "Check this SKU". */
   function pendingReview(c, m, i) {
     var p = m.pending; if (!p) return '';
-    var esc = c.esc, $f = c.money;
+    var esc = c.esc, $f = c.money, SPdf = window.FMSupplierPdf;
     var n = p.lines.length, units = p.lines.reduce(function (t, l) { return t + (+l.qty || 0); }, 0);
+    var gap = p.matches === false ? p.pdfSubtotalCents - p.readCents : 0, gapWord = gap > 0 ? $f(gap) + ' short' : $f(-gap) + ' over';
     var verdict = p.matches === true ? '<div class="fmp1-note fmp1-note--good p2-small" role="status"><span>The lines add up to the PDF\'s subtotal (' + $f(p.readCents) + '). Check the prices, then add them.</span></div>'
-      : p.matches === false ? '<div class="fmp1-note fmp1-note--alert p2-small" role="alert"><span>The lines read add up to ' + $f(p.readCents) + ' but the PDF\'s subtotal is ' + $f(p.pdfSubtotalCents) + '. A line may be missing or misread; compare with the PDF before adding.</span></div>'
+      : p.matches === false ? '<div class="fmp1-note fmp1-note--alert p2-small" role="alert"><span><b>' + gapWord + '.</b> The lines read add up to ' + $f(p.readCents) + ' but the PDF\'s subtotal is ' + $f(p.pdfSubtotalCents) + '. A line is probably missing or misread. Find it on the PDF and add it below' + (gap < 0 ? ', or leave out the misread line' : '') + '.</span></div>'
       : '<div class="fmp1-note fmp1-note--info p2-small"><span>This PDF shows no subtotal to check against. Compare the lines with the PDF.</span></div>';
     var probs = p.problems.filter(function (x) { return !/add up to/.test(x); }).map(function (x) { return '<div class="fmp1-note fmp1-note--alert p2-small"><span>' + esc(x) + '</span></div>'; }).join('');
+    var mf = p.manual || {}, showHand = p.matches === false || p.handOpen;
+    var hand = showHand ? '<div class="p2-np-hand" role="group" aria-label="Add a missing line by hand" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;padding:10px;border:1px dashed var(--fmp1-line, #c9c2b4);border-radius:8px">' +
+        '<b class="p2-small" style="flex-basis:100%">Add the missing line (from the PDF)</b>' +
+        fld('SKU', 'data-nppman="' + i + ':sku" autocomplete="off" style="text-transform:uppercase"', mf.sku) + fld('Description', 'data-nppman="' + i + ':desc"', mf.desc) +
+        fld('Qty', 'data-nppman="' + i + ':qty" inputmode="numeric" style="width:5em"', mf.qty == null ? '1' : mf.qty) + fld('Unit cost ($)', 'data-nppman="' + i + ':cost" inputmode="decimal" style="width:8em"', mf.cost) +
+        '<button class="fmp1-btn' + (p.matches === false ? ' fmp1-btn--primary' : '') + '" data-nppmanadd="' + i + '">Add this line to the list</button>' +
+        (p.manualErr ? '<p class="p2-small" role="alert" style="flex-basis:100%;color:var(--fmp1-alert-ink)">' + esc(p.manualErr) + '</p>' : '') + '</div>'
+      : '<button class="p2-linkbtn p2-small" data-npphand="' + i + '">Add a line by hand</button>';
+    var lbl = SPdf && SPdf.addLabel ? SPdf.addLabel(n, p.readCents, p.matches === false ? p.pdfSubtotalCents : null) : { anyway: false, label: 'Add these ' + n + ' lines to the project' };
+    var actions = !lbl.anyway
+      ? '<button class="fmp1-btn fmp1-btn--primary" data-npconfirm="' + i + '"' + (n ? '' : ' disabled') + '>' + esc(lbl.label) + '</button><button class="fmp1-btn fmp1-btn--quiet" data-npcancel="' + i + '">Not these, start over</button>'
+      : p.confirmAnyway
+        ? '<div class="fmp1-note fmp1-note--alert p2-small" role="alert" style="flex-basis:100%"><span>Add ' + n + ' line' + (n === 1 ? '' : 's') + ' that come to ' + $f(p.readCents) + ', ' + gapWord + ' of the PDF? The estimate will be off by ' + $f(Math.abs(gap)) + ' at cost (more with markup) until the line is fixed on the Price step.</span></div>' +
+          '<button class="fmp1-btn" data-npconfirm="' + i + '" data-npanyway="1">Yes, add them ' + gapWord + '</button><button class="fmp1-btn fmp1-btn--quiet" data-nppback="' + i + '">Back</button>'
+        : '<button class="fmp1-btn" data-npconfirm="' + i + '"' + (n ? '' : ' disabled') + '>' + esc(lbl.label) + '</button><button class="fmp1-btn fmp1-btn--quiet" data-npcancel="' + i + '">Not these, start over</button>';
     return '<div class="p2-np-review" style="display:flex;flex-direction:column;gap:8px;padding:12px;border:2px solid var(--fmp1-accent);border-radius:10px;background:var(--fmp1-surface);margin:8px 0" role="group" aria-label="Review the SKUs read from ' + esc(p.name) + '">' +
       '<div class="p2-between"><b>Read from ' + esc(p.name) + '</b><span class="p2-small fmp1-faint">' + (p.orderNumber ? 'No. ' + esc(p.orderNumber) : '') + (p.orderDate ? ' · ' + esc(p.orderDate) : '') + (p.how === 'ocr' ? ' · read from a picture, check closely' : '') + '</span></div>' +
       '<p class="p2-small fmp1-muted">Nothing is in the project yet. Cost is what Wholesale Cabinets charges (the price you pay, not the list price). Markup and tax come next.</p>' + verdict + probs +
       (n ? '<div class="p2-np-scroll"><table class="fmp1-table p2-np-lines"><thead><tr><th>SKU</th><th>Description</th><th class="r">Qty</th><th class="r">Unit cost</th><th class="r">Line cost</th><th></th></tr></thead><tbody>' +
-        p.lines.map(function (l, li) { return '<tr><td class="fmp1-code">' + esc(l.sku) + '</td><td>' + esc(l.desc || '') + '</td><td class="r">' + l.qty + '</td><td class="r">' + $f(l.unitCostCents) + '</td><td class="r">' + $f(l.unitCostCents * l.qty) + '</td><td><button class="fmp1-btn fmp1-btn--quiet" data-nppdrop="' + i + ':' + li + '" aria-label="Leave out ' + esc(l.sku) + '">Leave out</button></td></tr>'; }).join('') +
+        p.lines.map(function (l, li) { return '<tr' + (l.check ? ' style="background:var(--fmp1-alert-soft)"' : '') + '><td class="fmp1-code">' + (l.check ? '<b style="color:var(--fmp1-alert-ink)">Check this SKU</b>' : esc(l.sku)) + (l.byHand ? ' <span class="p2-small fmp1-faint">(added by hand)</span>' : '') + '</td><td>' + esc(l.desc || '') + '</td><td class="r">' + l.qty + '</td><td class="r">' + $f(l.unitCostCents) + '</td><td class="r">' + $f(l.unitCostCents * l.qty) + '</td><td><button class="fmp1-btn fmp1-btn--quiet" data-nppdrop="' + i + ':' + li + '" aria-label="Leave out ' + esc(l.check ? 'the unchecked line' : l.sku) + '">Leave out</button></td></tr>'; }).join('') +
         '<tr><td colspan="2"><b>' + n + ' line' + (n === 1 ? '' : 's') + ' · ' + units + ' item' + (units === 1 ? '' : 's') + '</b></td><td></td><td></td><td class="r"><b>' + $f(p.readCents - p.fees.reduce(function (t, f) { return t + f.amountCents; }, 0)) + '</b></td><td></td></tr></tbody></table></div>' : '<p class="p2-small">No lines with a price were found in this PDF.</p>') +
       (p.skipped ? '<p class="p2-small fmp1-faint">' + p.skipped + ' line' + (p.skipped === 1 ? '' : 's') + ' without a cost left out.</p>' : '') +
       (p.fees.length ? '<p class="p2-small fmp1-faint">' + p.fees.map(function (f) { return esc(f.label) + ' ' + $f(f.amountCents); }).join(', ') + ' not added (add freight later on the Estimate).</p>' : '') +
-      '<div class="p2-row" style="gap:8px;margin-top:8px"><button class="fmp1-btn fmp1-btn--primary" data-npconfirm="' + i + '"' + (n ? '' : ' disabled') + '>Add ' + (n === 1 ? 'this line' : 'these ' + n + ' lines') + ' to the project</button><button class="fmp1-btn fmp1-btn--quiet" data-npcancel="' + i + '">Not these, start over</button></div></div>';
+      hand +
+      '<div class="p2-row" style="gap:8px;margin-top:8px;flex-wrap:wrap">' + actions + '</div></div>';
+  }
+  /* Recount a review after a line is left out or added by hand. */
+  function recountPending(p) {
+    var rc = p.lines.reduce(function (t, l) { return t + l.unitCostCents * l.qty; }, 0);
+    p.readCents = rc + p.fees.reduce(function (t, f) { return t + f.amountCents; }, 0);
+    p.matches = p.pdfSubtotalCents == null ? null : Math.abs(p.readCents - p.pdfSubtotalCents) <= 2;
+    p.confirmAnyway = false;
   }
   /* A past order's cabinets: on the job, or (Penrose, Willow Creek) in the order files the preview was built from */
   function orderLines(j) {
@@ -1089,12 +1116,24 @@
       if (t.hasAttribute('data-npaddmodel')) { d.models.push({ id: 'm' + (d.models.length + 1), name: '', qty: 1, lines: [], pdf: '' }); saveDraft(c); c.render(); return true; }
       if (t.dataset.npconfirm != null) {   // add the reviewed PDF lines to the project
         var cm = d.models[+t.dataset.npconfirm], pd = cm && cm.pending; if (!pd) return true;
+        /* 2.19.1: a short (or over) read needs a second, deliberate yes */
+        if (pd.matches === false && !t.dataset.npanyway) { pd.confirmAnyway = true; saveDraft(c); c.render(); return true; }
+        var shortBy = pd.matches === false ? pd.pdfSubtotalCents - pd.readCents : 0;
         cm.lines = CO.mergeLines(cm.lines || [], pd.lines.map(function (l) { return { sku: l.sku, desc: l.desc || '', qty: l.qty, unitCostCents: l.unitCostCents, markupPct: d.pricing.markupPct }; }), 'add').lines;
-        cm.added = pd.lines.length + ' line' + (pd.lines.length === 1 ? '' : 's') + ' from ' + pd.name + ' (confirmed)' + (pd.fees.length ? ' · ' + pd.fees.length + ' fee(s) not added (add freight later on the Estimate)' : '');
+        cm.added = pd.lines.length + ' line' + (pd.lines.length === 1 ? '' : 's') + ' from ' + pd.name + ' (confirmed)' + (shortBy ? ' · added ' + c.money(Math.abs(shortBy)) + (shortBy > 0 ? ' short' : ' over') + ' of the PDF\'s subtotal ' + c.money(pd.pdfSubtotalCents) + ': fix it on the Price step' : '') + (pd.lines.some(function (l) { return l.check; }) ? ' · a "Check this SKU" line needs its SKU corrected' : '') + (pd.fees.length ? ' · ' + pd.fees.length + ' fee(s) not added (add freight later on the Estimate)' : '');
         cm.pending = null; saveDraft(c); refreshLater(c); c.render(); return true;
       }
       if (t.dataset.npcancel != null) { var cx = d.models[+t.dataset.npcancel]; if (cx) cx.pending = null; saveDraft(c); c.render(); return true; }
-      if (t.dataset.nppdrop) { var dp = t.dataset.nppdrop.split(':'), dm = d.models[+dp[0]]; if (dm && dm.pending) { dm.pending.lines.splice(+dp[1], 1); var rc = dm.pending.lines.reduce(function (n, l) { return n + l.unitCostCents * l.qty; }, 0); dm.pending.readCents = rc + dm.pending.fees.reduce(function (n, f) { return n + f.amountCents; }, 0); dm.pending.matches = dm.pending.pdfSubtotalCents == null ? null : Math.abs(dm.pending.readCents - dm.pending.pdfSubtotalCents) <= 2; } saveDraft(c); c.render(); return true; }
+      if (t.dataset.nppdrop) { var dp = t.dataset.nppdrop.split(':'), dm = d.models[+dp[0]]; if (dm && dm.pending) { dm.pending.lines.splice(+dp[1], 1); recountPending(dm.pending); } saveDraft(c); c.render(); return true; }
+      if (t.dataset.nppback != null) { var bm = d.models[+t.dataset.nppback]; if (bm && bm.pending) bm.pending.confirmAnyway = false; saveDraft(c); c.render(); return true; }
+      if (t.dataset.npphand != null) { var hm = d.models[+t.dataset.npphand]; if (hm && hm.pending) hm.pending.handOpen = true; saveDraft(c); c.render(); var hs = document.querySelector('[data-nppman="' + t.dataset.npphand + ':sku"]'); if (hs) hs.focus(); return true; }
+      if (t.dataset.nppmanadd != null) {   // 2.19.1: add the line the reader missed, from the PDF, before anything goes in
+        var am = d.models[+t.dataset.nppmanadd], ap = am && am.pending; if (!ap) return true;
+        var mf = ap.manual || {}, sku = String(mf.sku || '').trim().toUpperCase(), q = parseInt(mf.qty == null ? '1' : mf.qty, 10), uc = toCents(mf.cost);
+        ap.manualErr = !sku ? 'Type the SKU as it reads on the PDF.' : !(q > 0) ? 'Type how many (1 or more).' : !(uc > 0) ? 'Type the unit cost you pay (the price, not the struck-through list price).' : '';
+        if (!ap.manualErr) { ap.lines.push({ sku: sku, desc: String(mf.desc || '').trim(), qty: q, unitCostCents: uc, byHand: true }); ap.manual = {}; ap.handOpen = false; recountPending(ap); }
+        saveDraft(c); c.render(); return true;
+      }
       if (t.dataset.npdelmodel) { d.models.splice(+t.dataset.npdelmodel, 1); saveDraft(c); c.render(); return true; }
       if (t.hasAttribute('data-npcreate')) {
         var fb = firstBlocked(c, d);
@@ -1207,6 +1246,7 @@
     if (el.dataset.npplanname) { d = loadDraft(c); d.pricing.planNames[+el.dataset.npplanname] = el.value; saveDraft(c); return; }
     if (el.dataset.npplanpct) { d = loadDraft(c); d.pricing.plan[+el.dataset.npplanpct] = num(el.value) || 0; saveDraft(c); return; }
     if (el.dataset.npp) { d = loadDraft(c); d.pricing[el.dataset.npp] = /^assembly/.test(el.dataset.npp) ? el.value : num(el.value); if (el.dataset.npp === 'markupPct') reapply(d); saveDraft(c); refreshLater(c); return; }
+    if (el.dataset.nppman) { d = loadDraft(c); var pm = el.dataset.nppman.split(':'), pmm = d.models[+pm[0]]; if (pmm && pmm.pending) { pmm.pending.manual = pmm.pending.manual || {}; pmm.pending.manual[pm[1]] = el.value; } saveDraft(c); return; }
     if (el.dataset.npline) { d = loadDraft(c); var ix = el.dataset.npline.split(':'), ln = d.models[+ix[0]].lines[+ix[1]]; ln.markupPct = num(el.value); ln.edited = true; saveDraft(c); refreshLater(c); return; }
     if (el.hasAttribute('data-copastetext') && c.ui.co && c.ui.co.paste) { c.ui.co.paste.text = el.value; return; }
     if (el.dataset.cof && c.ui.co) { c.ui.co[el.dataset.cof] = el.value; return; }

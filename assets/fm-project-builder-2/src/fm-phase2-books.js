@@ -7,8 +7,10 @@
  *   dashboard(jobs, today)            the numbers and to-dos that matter this week
  *   pipeline(jobs, today)             jobs by stage, with value and win rate
  *   pipelineGroups(jobs, today)       the Pipeline page: quotes out, in production, finishing up, complete, lost
- *   depositsDue(jobs, today)          every unpaid invoice, by when it's due; flags factory orders waiting on a deposit
- *   reconcile(jobs)                   per-job checks: invoices = contract, payments recorded properly, costs on file
+ *   depositsDue(jobs, today)          every unpaid issued invoice on a signed job, by when it's due; flags factory orders waiting on a deposit
+ *                                     (2.19.1, FIX-PLAN item 1: the Invoice trace's rule. Quotes are "Quotes out, not owed yet", shown apart.)
+ *   reconcile(jobs)                   per-job checks: invoices = contract, payments recorded properly (a check # or reference, and verified
+ *                                     by a second person: 2.19.1, FIX-PLAN item 6), costs on file
  *   profitAndLoss(jobs, from, to)     job gross profit for jobs contracted in the period, every charge broken out (cabinets, discount,
  *                                     assembly labor, G&A, other, sales tax) with each job's parts, plus cash collected
  *   balanceSheet(jobs, today)         what customers owe, what we hold for them, sales tax collected
@@ -27,7 +29,7 @@
   else root.FMBooks = factory();
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  var VERSION = '0.1.0-phase2';
+  var VERSION = '0.2.0-phase2';   /* 0.2.0 = 2.19.1: FIX-PLAN items 1, 5 and 6 */
   var STAGE_ORDER = ['quote', 'contract_signed', 'deposit_paid', 'factory_ordered', 'delivered', 'final_paid', 'complete'];
   var STAGE_LABEL = { quote: 'Quote', contract_signed: 'Contract signed', deposit_paid: 'Deposit paid', factory_ordered: 'Factory ordered',
     delivered: 'Delivered', final_paid: 'Final payment', complete: 'Complete', lost: 'Lost' };
@@ -39,6 +41,11 @@
   function open(inv) { return inv.status === 'void' ? 0 : Math.max(0, inv.amountCents - paid(inv)); }
   function live(job) { return (job.invoices || []).filter(function (i) { return i.status !== 'void'; }); }
   function isContracted(job) { return job.stage !== 'quote' && job.stage !== 'lost'; }
+  /* 2.19.1 (FIX-PLAN item 1): money is owed only on an issued invoice of a signed job, the rule the Invoice trace uses. An invoice is
+     issued when it has its number; a job imported from the old tool was signed and invoiced there, so its invoices count as issued. */
+  function isIssued(job, inv) { return !!(inv.number || job.legacy); }
+  /* Payments recorded from 2.17 on carry who recorded them and are verified by someone else (FMInvoicing.needsVerify). */
+  function unverified(inv) { return (inv.payments || []).filter(function (p) { return p.by && !p.verified; }); }
   function stageIdx(s) { return STAGE_ORDER.indexOf(s); }
   function pct(n, d) { return d ? Math.round(n / d * 1000) / 10 : 0; }
   function taxShare(job, cents) { return job.contractCents ? Math.round(cents * job.taxCents / job.contractCents) : 0; }
@@ -106,9 +113,19 @@
   /* ---------- deposits & invoices due ---------- */
   function depositsDue(jobs, today) {
     var items = [];
-    jobs.filter(function (j) { return j.stage !== 'lost'; }).forEach(function (j) {
+    var quotes = { count: 0, cents: 0, jobs: 0 }, notIssued = [], waiting = [];
+    jobs.forEach(function (j) {
+      if (j.stage === 'quote') {   /* planned invoices on an unsigned quote: nobody owes them yet */
+        var q = sum(live(j).map(open)); if (q) { quotes.cents += q; quotes.count += live(j).filter(open).length; quotes.jobs++; } return;
+      }
+      if (!isContracted(j)) return;
       live(j).forEach(function (inv) {
-        var owed = open(inv); if (!owed) return;
+        var holds = inv.role === 'deposit' && stageIdx(j.stage) < stageIdx('factory_ordered'), owed = open(inv), uv = unverified(inv);
+        var base = { jobCode: j.jobCode, customer: j.customer, project: j.project, invoiceId: inv.id, label: inv.label, role: inv.role, dueDate: inv.dueDate || null };
+        /* paid, but a payment isn't verified yet: the factory order still waits (FIX-PLAN items 4 and 5) */
+        if (!owed && holds && uv.length) waiting.push(Object.assign({ waitingVerify: uv.length, outstandingCents: 0, verifyCents: sum(uv.map(function (p) { return p.amountCents; })), holdsFactoryOrder: true }, base));
+        if (!owed) return;
+        if (!isIssued(j, inv)) { notIssued.push(Object.assign({ outstandingCents: owed, holdsFactoryOrder: holds, notIssued: true }, base)); return; }
         var d = inv.dueDate ? days(today, inv.dueDate) : null;
         items.push({ jobCode: j.jobCode, customer: j.customer, project: j.project, invoiceId: inv.id, label: inv.label, role: inv.role,
           dueDate: inv.dueDate || null, daysUntil: d, outstandingCents: owed, partial: paid(inv) > 0,
@@ -125,7 +142,8 @@
       bucket('No due date', function (x) { return x.daysUntil === null; })
     ];
     return { groups: groups, totalCents: sum(items.map(function (x) { return x.outstandingCents; })), count: items.length,
-             factoryHolds: items.filter(function (x) { return x.holdsFactoryOrder; }) };
+             factoryHolds: items.filter(function (x) { return x.holdsFactoryOrder; }).concat(notIssued.filter(function (x) { return x.holdsFactoryOrder; }), waiting),
+             notIssued: notIssued, quotesOut: quotes };
   }
 
   /* ---------- reconcile ---------- */
@@ -138,7 +156,9 @@
       inv.forEach(function (i) {
         if (paid(i) > i.amountCents) issues.push({ kind: 'overpaid', cents: paid(i) - i.amountCents, text: i.label + ' was overpaid by ' + money(paid(i) - i.amountCents) + '.' });
         (i.payments || []).forEach(function (p) {
-          if ((p.method === 'check' || p.method === 'unknown') && !p.reference) issues.push({ kind: 'reference', cents: p.amountCents, text: i.label + ': payment of ' + money(p.amountCents) + ' on ' + longDay(p.date) + ' has no check number.' });
+          var pay = i.label + ': payment of ' + money(p.amountCents) + ' on ' + longDay(p.date);
+          if (!String(p.reference || '').trim()) issues.push({ kind: 'reference', cents: p.amountCents, text: pay + ' has no ' + (p.method === 'check' || p.method === 'unknown' || !p.method ? 'check number' : 'reference') + '.' });
+          if (p.by && !p.verified) issues.push({ kind: 'unverified', cents: p.amountCents, text: pay + ' isn\'t verified yet. Someone other than ' + p.by + ' (who recorded it) needs to verify it.' });
         });
       });
       if (j.costCents == null) issues.push({ kind: 'cost', cents: 0, text: 'No supplier cost on file, so profit can\'t be checked.' });
@@ -210,9 +230,10 @@
     var ACT = {
       overdue:   { status: 'Overdue', title: 'Invoice overdue', action: 'Record payment', tab: 'invoices' },
       deposit:   { status: 'Waiting', title: 'Deposit needed before the factory order', action: 'Collect deposit', tab: 'invoices' },
+      verifyDeposit: { status: 'Verify', title: 'Deposit paid, waiting for verification', action: 'Open invoices', tab: 'invoices' },
       invoices:  { status: 'Check', title: 'Invoices don\'t match the contract', action: 'Review invoices', tab: 'invoices' },
       overpaid:  { status: 'Check', title: 'Invoice overpaid', action: 'Review payments', tab: 'invoices' },
-      reference: { status: 'Check', title: 'Check number missing', action: 'Add check number', tab: 'invoices' },
+      reference: { status: 'Check', title: 'Check number or reference missing', action: 'Add it', tab: 'invoices' },
       balance:   { status: 'Check', title: 'Finished job still owes money', action: 'Review payments', tab: 'invoices' }
     };
     function task(kind, tone, x, detail, cents, text) {
@@ -220,7 +241,9 @@
     }
     due.groups[0].items.forEach(function (x) { var late = -x.daysUntil + (x.daysUntil === -1 ? ' day' : ' days');
       task('overdue', 'alert', x, x.label + ' · ' + late + ' late', x.outstandingCents, x.customer + ': ' + x.label + ' is ' + late + ' overdue (' + money(x.outstandingCents) + ').'); });
-    due.factoryHolds.forEach(function (x) { task('deposit', 'alert', x, 'The factory order can\'t be placed until the deposit is in.', x.outstandingCents, x.customer + ': factory order waits on the deposit (' + money(x.outstandingCents) + ').'); });
+    due.factoryHolds.forEach(function (x) {
+      if (x.waitingVerify) return task('verifyDeposit', 'alert', x, 'Deposit recorded, waiting for verification by someone else. The factory order waits until it\'s verified.', x.verifyCents, x.customer + ': deposit recorded, waiting for verification.');
+      task('deposit', 'alert', x, x.notIssued ? 'Issue the invoices, then collect the deposit. The factory order can\'t be placed until it\'s in.' : 'The factory order can\'t be placed until the deposit is in.', x.outstandingCents, x.customer + ': factory order waits on the deposit (' + money(x.outstandingCents) + ').'); });
     rec.rows.forEach(function (r) { r.issues.forEach(function (i) { if (i.kind !== 'cost' && ACT[i.kind]) task(i.kind, 'info', r, i.text, i.cents, r.customer + ': ' + i.text); }); });
     var deliveries = jobs.filter(function (j) { return isContracted(j) && j.deliveryDate && days(today, j.deliveryDate) >= 0 && days(today, j.deliveryDate) <= 30; })
       .map(function (j) { return { jobCode: j.jobCode, customer: j.customer, project: j.project, deliveryDate: j.deliveryDate, balanceCents: sum(live(j).map(open)) }; })
@@ -230,7 +253,7 @@
         { key: 'contractedYtd', label: 'Contracted this year', cents: pl.totals.contractCents, note: pl.jobs.length + ' job' + (pl.jobs.length === 1 ? '' : 's') },
         { key: 'collected30', label: 'Collected, last 30 days', cents: cash30.collectedCents },
         { key: 'receivable', label: 'Customers owe', cents: bs.assets[0].cents, note: money(bs.overdueCents) + ' overdue' },
-        { key: 'due14', label: 'Coming due in 14 days', cents: next14 },
+        { key: 'due14', label: 'Coming due in 14 days', cents: next14, note: 'Signed jobs only' + (due.quotesOut.cents ? ' · Quotes out: ' + money(due.quotesOut.cents) + ', not owed yet' : '') },
         { key: 'quoted', label: 'Open quotes', cents: pipe.quotedCents, note: 'Win rate ' + pipe.winRatePct + '%' },
         { key: 'margin', label: 'Gross margin this year', pct: pl.totals.marginPct, note: money(pl.totals.grossProfitCents) + ' gross profit' }
       ],

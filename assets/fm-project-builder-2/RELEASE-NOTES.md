@@ -1,8 +1,19 @@
 # Project Builder: release notes (new entries)
 
-**New in this package: the Dec 11 · v2.19.0 entry at the top. Under it, the v2.18.0 and v2.17.4 entries from the previous package (publish those too if they are not up yet; if they are, only add 2.19.0).**
+**New in this package: the Dec 21 · v2.19.1 entry at the top. It follows v2.19.0 (Dec 11), which should already be on the page; if it is not, publish the entries under it too.**
 
 These go **at the top** of https://tools.fremontmakers.com/release-notes, newest first, above the 26 Oct entries. Don't change or remove the older entries. They describe the **new Project Builder at /projectbuilder**: label them that way and publish them when it goes live, or now marked "coming with the new Project Builder" if the owner prefers.
+
+## Dec 21, 2026 · v2.19.1 · page fingerprint 7951b8d6…d21c
+**Money that's really owed, verified deposits, and quotation PDFs that read every line**
+- **Supplier PDFs:** a Wholesale Cabinets quotation now reads every line, even when a SKU wraps onto two lines in the PDF (like **SPRAYPAINT-VDH**). Descriptions read cleanly, for example "Dark Hickory Shaker · RTA Cabinets".
+- If the lines read don't add up to the PDF's subtotal, the review shows how much is missing and opens **Add the missing line**: type the SKU, quantity and unit cost from the PDF. To add the lines short anyway, the button says so (**Add 13 lines anyway ($32.21 short)**) and asks once more. A price the reader can't match to a SKU shows as **Check this SKU**.
+- **Dashboard and Deposits due** count only invoices that have been issued on signed jobs. Quotes that aren't signed show separately as **Quotes out: $X, not owed yet**.
+- **Confirming a deposit** now waits until the payment is verified by someone other than the person who recorded it. Until then the project says **Deposit recorded, waiting for verification by someone else**, and the factory order stays locked. If it really can't wait, **More › Confirm deposit received before it's verified…** asks for the reason and logs your name with it.
+- **One payment status:** an invoice that's paid but not yet verified reads **Paid, waiting for verification** everywhere. **Next up** no longer says "Collect…" when nothing is owed; it says **Waiting for verification** or **Paid in full**.
+- **Reconcile** now flags payments with no check number or reference, and payments that haven't been verified yet.
+- Reload the page (close old tabs) to get this.
+- **Kristy:** once this is live, start a fresh **Delilah House** project and upload Braddy's quotation #2026123018. All 14 SKUs should come in, adding up to $3,799.02.
 
 ## Dec 11, 2026 · v2.19.0 · page fingerprint 7951b8d6…d21c
 **A clearer path from estimate to contract, and an Overview that works as a dashboard**

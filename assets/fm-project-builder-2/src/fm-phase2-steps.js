@@ -8,13 +8,16 @@
  * Also the dashboard's Today list: what the team should do now across all projects. HANDOFF §41.
  * 1.1.0 (owner, Nov 21): a project has started once it has a customer and a project name. The signer, their email, the
  * install address and date are contract details: missing() lists them, and they become Next up at the contract.
+ * 1.2.0 (2.19.1, FIX-PLAN items 4 and 5): Next up never says "Collect…" when nothing is owed. A paid deposit waiting on a second
+ * person reads "Deposit recorded, waiting for verification by someone else"; a paid job reads "Waiting for verification (N payments)"
+ * or "Paid in full". payState(job) is the one reading of an invoice's money that Next up and the Pipeline share.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.FMSteps = factory();
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var STEPS = [{ key: 'start', label: 'Start' }, { key: 'design', label: 'Design' }, { key: 'estimate', label: 'Estimate & contract' }, { key: 'order', label: 'Order & deliver' }, { key: 'close', label: 'Close out' }];
   var ORDER = ['quote', 'contract_signed', 'deposit_paid', 'factory_ordered', 'delivered', 'final_paid', 'complete'];
 
@@ -38,6 +41,33 @@
    * Where a project is. opts.estimateStatus: FMEstimate.status(job).key ('approved' | 'changed' | 'none'), when known.
    * Returns { steps: [{ key, label, state: 'done' | 'now' | 'later' }], current, next: { text, tab, action? } | null }.
    */
+  /* What's owed and what's waiting on a second person. Only payments recorded from 2.17 on (they carry `by`) are verified. */
+  function payState(job) {
+    var live = (job.invoices || []).filter(function (i) { return i.status !== 'void'; }), owed = 0, wait = 0, dep = null;
+    live.forEach(function (i) {
+      var paid = (i.payments || []).reduce(function (t, p) { return t + p.amountCents; }, 0); if (i.amountCents > 0) owed += Math.max(0, i.amountCents - paid);
+      wait += (i.payments || []).filter(function (p) { return p.by && !p.verified; }).length;
+      if (!dep && i.role === 'deposit') dep = { owedCents: Math.max(0, i.amountCents - paid), waiting: (i.payments || []).filter(function (p) { return p.by && !p.verified; }).length };
+    });
+    return { owedCents: owed, waiting: wait, deposit: dep };
+  }
+  function waitText(n) { return 'Waiting for verification (' + n + ' payment' + (n === 1 ? '' : 's') + ')'; }
+  /* the money step at contract_signed and delivered; null where the stage isn't about money */
+  function moneyNext(job) {
+    var ps = payState(job), d = ps.deposit;
+    if (job.stage === 'contract_signed') {
+      if (!d || d.owedCents > 0) return { text: 'Collect the deposit', tab: 'invoices' };
+      if (d.waiting) return { text: 'Deposit recorded, waiting for verification by someone else', tab: 'invoices', cta: 'See the payment', waiting: d.waiting };
+      return { text: 'Deposit paid and verified. Confirm it to unlock the factory order', tab: 'overview', action: 'deposit' };
+    }
+    if (job.stage === 'delivered') {
+      if (ps.owedCents > 0) return { text: 'Collect the final payment', tab: 'invoices' };
+      if (ps.waiting) return { text: waitText(ps.waiting), tab: 'invoices', cta: 'See the payments', waiting: ps.waiting };
+      return { text: 'Paid in full', tab: 'overview', action: 'final' };
+    }
+    return null;
+  }
+
   function of(job, opts) {
     opts = opts || {};
     if (job.stage === 'lost') return { steps: STEPS.map(function (s) { return { key: s.key, label: s.label, state: 'later' }; }), current: null, next: { text: 'This quote was lost. Reopen it from the Overview if it comes back.', tab: 'overview' } };
@@ -63,14 +93,14 @@
       else nxt = { text: 'Estimate approved and locked. Build the contract from it', tab: 'contract', cta: 'Build the contract' };
     } else if (!done.order) {
       cur = 'order';
-      nxt = job.stage === 'contract_signed' ? { text: 'Collect the deposit', tab: 'invoices' } : job.stage === 'deposit_paid' ? { text: 'Place the factory order', tab: 'overview', action: 'factory' } : { text: 'Record the delivery or pickup', tab: 'overview', action: 'deliver' };
+      nxt = job.stage === 'contract_signed' ? moneyNext(job) : job.stage === 'deposit_paid' ? { text: 'Place the factory order', tab: 'overview', action: 'factory' } : { text: 'Record the delivery or pickup', tab: 'overview', action: 'deliver' };
       // shipping (HANDOFF §45): the next step is the Wholesale Cabinets order, the shipment, receiving or a claim
       if (job.stage !== 'contract_signed' && opts.shipping && opts.shipping.next) nxt = opts.shipping.next;
     } else if (!done.close) {
       cur = 'close';
       if (opts.shipping && opts.shipping.next && opts.shipping.tone !== 'info') { nxt = opts.shipping.next; }
       else
-      nxt = job.stage === 'delivered' ? { text: 'Collect the final payment', tab: 'invoices' } : { text: 'Close out the project', tab: 'overview' };
+      nxt = job.stage === 'delivered' ? moneyNext(job) : { text: 'Close out the project', tab: 'overview' };
     }
     var reached = false;
     var steps = STEPS.map(function (s) { var st = s.key === cur ? 'now' : done[s.key] && !reached ? 'done' : 'later'; if (s.key === cur) reached = true; return { key: s.key, label: s.label, state: st }; });
@@ -106,5 +136,5 @@
     return list.sort(function (a, b) { return rank[a.kind] - rank[b.kind]; });
   }
 
-  return { VERSION: VERSION, STEPS: STEPS, of: of, today: today, missing: missing };
+  return { VERSION: VERSION, STEPS: STEPS, of: of, today: today, missing: missing, payState: payState, moneyNext: moneyNext };
 }));

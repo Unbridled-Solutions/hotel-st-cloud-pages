@@ -45,7 +45,7 @@
   /* under each invoice's name in the table */
   function rowTag(c, j, inv) {
     if (!inv.number) return '';
-    var st = IV.stateOf(j, inv, c.TODAY), tone = st.key === 'paid' || st.key === 'sent' ? 'fmp1-pill--good' : st.key === 'ready' ? 'fmp1-pill--alert' : '';
+    var st = IV.stateOf(j, inv, c.TODAY), tone = (st.key === 'paid' && !st.verifying) || st.key === 'sent' ? 'fmp1-pill--good' : st.key === 'ready' ? 'fmp1-pill--alert' : '';
     return '<br><span class="p2-small fmp1-code">' + c.esc(inv.number) + '</span> <span class="fmp1-pill ' + tone + ' iv-pill">' + c.esc(st.label) + '</span>' +
       (inv.taxCents != null ? '<br><span class="p2-small fmp1-faint">' + c.money(inv.preTaxCents) + ' + ' + c.money(inv.taxCents) + ' tax</span>' : '');
   }
@@ -83,7 +83,7 @@
     out += ' <span class="iv-paymeta">· ' + esc(METHOD[p.method] || p.method) + ', recorded by ' + esc(p.by) + '</span>';
     if (p.verified) out += ' <span class="fmp1-pill fmp1-pill--good iv-pill">Verified · ' + esc(p.verified.by) + '</span>';
     else if (me.access === 'full' && me.name !== p.by) out += ' <button class="p2-linkbtn" data-pvfy="' + key + '">Verify</button>';
-    else out += ' <span class="fmp1-pill iv-pill" title="Someone with full access, other than ' + esc(p.by) + ', verifies it">To verify</span>';
+    else out += ' <span class="fmp1-pill iv-pill" title="Someone with full access, other than ' + esc(p.by) + ', verifies it">Waiting for verification</span>';   /* 2.19.1 (FIX-PLAN item 5): the same words as the invoice */
     if (p.amountCents > 0) {
       if (p.receipt) out += ' <span class="p2-small fmp1-faint">Receipt sent</span>';
       else if (IV.needsReceipt(p)) { var m = receiptMail(c, j, p); out += m ? ' <a class="p2-linkbtn" href="' + esc(m.href) + '" data-prcpt="' + key + '">Email receipt</a>' : ''; }
@@ -115,7 +115,7 @@
       return '<tr><td><a href="#/job/' + encodeURIComponent(r.jobCode) + '/invoices"><b>' + esc(r.number || r.label) + '</b></a><br><span class="p2-small">' + esc(r.customer) + (r.project ? ' · ' + esc(r.project) : '') + '</span><br><span class="p2-small fmp1-faint">' + (r.dueDate ? 'Due ' + esc(c.longDate(r.dueDate)) : '') + '</span></td>' +
         '<td class="r">' + c.money(r.amountCents) + '</td><td class="r">' + (r.paid ? '<span class="fmp1-faint">—</span>' : c.money(r.amountCents - r.paidCents)) + '</td>' +
         '<td><ol class="iv-track" aria-label="Where ' + esc(r.number || r.label) + ' is">' + step(r.issued, 'Issued', null) + step(!!r.sentAt, 'To customer', r.sentAt, r.state.key === 'overdue') + step(!!r.financeAt, 'To finance', r.financeAt) + step(r.paid, 'Paid', r.paidAt) +
-        step(r.paid && !r.toVerify, 'Verified', null) + '</ol>' + (r.toVerify ? '<span class="p2-small iv-flag">' + r.toVerify + ' payment' + (r.toVerify > 1 ? 's' : '') + ' to verify</span>' : '') + '</td></tr>';
+        step(r.paid && !r.toVerify, 'Verified', null) + '</ol>' + (r.toVerify ? '<span class="p2-small iv-flag">' + (r.paid ? 'Paid, waiting for verification (' + r.toVerify + ' payment' + (r.toVerify > 1 ? 's' : '') + ')' : r.toVerify + ' payment' + (r.toVerify > 1 ? 's' : '') + ' waiting for verification') + '</span>' : '') + '</td></tr>';
     }).join('') + '</tbody></table></div>' : '<p class="p2-small fmp1-muted">No invoices here.</p>';
 
     return '<div class="p2-head"><h1 class="fmp1-h p2-h1">Invoices &amp; payments</h1><p class="p2-sub">What needs doing on every signed job, and where each invoice is, from issued to paid. Payments are verified by someone with full access other than the person who recorded them; card and ACH receipts go right away, check and cash receipts once verified.</p></div>' +

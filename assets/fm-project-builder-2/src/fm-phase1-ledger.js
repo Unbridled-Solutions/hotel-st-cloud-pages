@@ -20,7 +20,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '1.0.1-phase1';
+  var VERSION = '1.1.0-phase1';   /* 1.1.0 = 2.19.1, FIX-PLAN item 4: the deposit is confirmed once its payment is verified */
 
   /* ---------- money ---------- */
 
@@ -77,7 +77,8 @@
     var paid = invoicePaidCents(inv);
     // a credit to the customer (a change order that took money off): owed back until a refund is recorded against it
     if (inv.amountCents < 0) return paid <= inv.amountCents ? { key: 'paid', label: 'Refunded', days: 0 } : { key: 'credit', label: 'Credit owed' + (paid < 0 ? ' · ' + fmt(inv.amountCents - paid).replace('-', '') + ' left' : ''), days: 0 };
-    if (paid >= inv.amountCents) return { key: 'paid', label: 'Paid', days: 0 };
+    if (paid >= inv.amountCents) { var uv = (inv.payments || []).filter(function (p) { return p.by && !p.verified; }).length;   /* 2.19.1, FIX-PLAN item 5: one status per invoice */
+      return uv ? { key: 'paid', label: 'Paid, waiting for verification', days: 0, verifying: uv } : { key: 'paid', label: 'Paid', days: 0 }; }
     var days = inv.dueDate ? daysBetween(todayISO, inv.dueDate) : null;
     if (days !== null && days < 0) return { key: 'overdue', label: (-days) + ' day' + (days === -1 ? '' : 's') + ' overdue', days: days };
     var base = paid > 0 ? 'Partly paid · ' : '';
@@ -180,6 +181,14 @@
     var dep = (job.invoices || []).filter(function (i) { return i.role === 'deposit'; })[0];
     return !!dep && invoicePaidCents(dep) >= dep.amountCents;
   }
+  /* 2.19.1 (FIX-PLAN item 4): payments recorded from 2.17 on carry who recorded them and are verified by someone else
+     (FMInvoicing.needsVerify). The contract says the factory order waits for Invoice 1 paid in full, so a deposit paid with a
+     payment nobody has verified yet (it could bounce) can't be confirmed. Returns how many of its payments wait. */
+  function depositUnverified(job) {
+    var dep = (job.invoices || []).filter(function (i) { return i.role === 'deposit'; })[0];
+    return dep ? (dep.payments || []).filter(function (p) { return p.by && !p.verified; }).length : 0;
+  }
+  var WAIT_VERIFY = 'Deposit recorded, waiting for verification by someone else.';
 
   /** Forward actions available from each stage. `fields` are what the person must enter. */
   var ACTIONS = {
@@ -188,7 +197,9 @@
       { id: 'lose', to: 'lost', label: 'Mark lost', fields: ['reason'], tone: 'quiet' }
     ],
     contract_signed: [
-      { id: 'deposit', to: 'deposit_paid', label: 'Confirm deposit received', fields: ['date'], guard: function (j) { return depositPaid(j) ? null : 'Record the deposit payment on Invoice 1 first.'; } },
+      { id: 'deposit', to: 'deposit_paid', label: 'Confirm deposit received', fields: ['date'], guard: function (j) { return depositPaid(j) ? null : 'Record the deposit payment on Invoice 1 first.'; },
+        /* a soft guard: someone with full access (the owners) can override it with a reason, which is logged */
+        verify: function (j) { return depositUnverified(j) ? WAIT_VERIFY : null; } },
       { id: 'void', to: 'quote', label: 'Void contract…', fields: ['reason'], tone: 'quiet', guard: function (j) { return contractSummary(j).paidCents > 0 ? 'Payments are recorded on this job. Refund them before voiding.' : null; } }
     ],
     deposit_paid: [{ id: 'order', to: 'factory_ordered', label: 'Record factory order', fields: ['date'] }],
@@ -201,11 +212,14 @@
 
   function availableActions(job) {
     return (ACTIONS[job.stage] || []).map(function (a) {
-      return { id: a.id, to: a.to, label: a.label, fields: a.fields.slice(), tone: a.tone || 'primary', blockedReason: a.guard ? a.guard(job) : null };
+      var hard = a.guard ? a.guard(job) : null, soft = !hard && a.verify ? a.verify(job) : null;
+      return { id: a.id, to: a.to, label: a.label, fields: a.fields.slice(), tone: a.tone || 'primary', blockedReason: hard || soft, canOverride: !!soft };
     });
   }
 
-  /** Returns { ok, job, error }. Never mutates `job`. */
+  /** Returns { ok, job, error }. Never mutates `job`.
+   *  2.19.1: an action held only by its soft guard (the deposit waiting for verification) goes ahead when input.override is true,
+   *  input.access is 'full' and input.reason says why; the history entry records the override and the reason. */
   function applyAction(job, actionId, input, who) {
     var def = (ACTIONS[job.stage] || []).filter(function (a) { return a.id === actionId; })[0];
     if (!def) return { ok: false, error: 'That step isn’t available from ' + stageLabel(job.stage) + '.' };
@@ -216,8 +230,17 @@
     }
     var blocked = def.guard ? def.guard(job) : null;
     if (blocked) return { ok: false, error: blocked };
+    var held = def.verify ? def.verify(job) : null, override = null;
+    if (held) {
+      if (!input.override) return { ok: false, error: held };
+      if (input.access !== 'full') return { ok: false, error: 'Only an owner (full access) can confirm it before the payment is verified.' };
+      if (!input.reason || !String(input.reason).trim()) return { ok: false, error: 'Say why it can\'t wait for verification. The reason is logged.' };
+      override = { what: held.replace(/\.$/, ''), reason: String(input.reason).trim(), by: who || null };
+    }
     var next = clone(job);
-    next.history = (next.history || []).concat([{ from: job.stage, to: def.to, date: input.date || null, reason: input.reason || null, by: who || null }]);
+    var step = { from: job.stage, to: def.to, date: input.date || null, reason: input.reason || null, by: who || null };
+    if (override) step.override = override;
+    next.history = (next.history || []).concat([step]);
     next.stage = def.to;
     return { ok: true, job: next };
   }
@@ -423,7 +446,7 @@
     VERSION: VERSION,
     toCents: toCents, fmt: fmt, pct: pct, toISO: toISO, daysBetween: daysBetween,
     CO_STATUSES: CO_STATUSES, coCountsTowardContract: coCountsTowardContract,
-    invoicePaidCents: invoicePaidCents, invoiceState: invoiceState, invoicePercent: invoicePercent,
+    invoicePaidCents: invoicePaidCents, invoiceState: invoiceState, depositPaid: depositPaid, depositUnverified: depositUnverified, invoicePercent: invoicePercent,
     contractSummary: contractSummary,
     modelTotals: modelTotals, compareModelTotals: compareModelTotals,
     STAGES: STAGES, stageLabel: stageLabel, stageBucket: stageBucket,

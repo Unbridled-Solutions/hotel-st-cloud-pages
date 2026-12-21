@@ -101,6 +101,8 @@
     var dep = j.invoices.filter(function (i) { return i.role === 'deposit'; })[0];
     if (j.stage === 'lost') return '—';
     if (j.stage === 'quote') return 'Send the contract';
+    var mn = window.FMSteps && window.FMSteps.moneyNext ? window.FMSteps.moneyNext(j) : null;   /* 2.19.1 (FIX-PLAN item 5): never "Collect…" at $0 */
+    if (mn) return mn.text;
     if (j.stage === 'contract_signed') return dep && FM.invoicePaidCents(dep) < dep.amountCents ? 'Collect the deposit' : 'Confirm the deposit';
     if (j.stage === 'deposit_paid') return 'Place the factory order';
     if (j.stage === 'factory_ordered') return 'Record delivery or pickup';
@@ -243,15 +245,20 @@
     var acts = avail.filter(function (a) { return a.tone === 'primary' && !a.blockedReason && a.id !== nxAct; }).map(function (a) {
       return '<button class="fmp1-btn fmp1-btn--primary" data-act="' + a.id + '">' + esc(a.label) + '</button>'; }).join('');
     var more = avail.filter(function (a) { return a.tone !== 'primary'; }).map(function (a) { return '<button class="fmp1-btn fmp1-btn--quiet" data-act="' + a.id + '">' + esc(a.label) + '</button>'; }).join('') +
+      /* 2.19.1 (FIX-PLAN item 4): the deposit waits for a verified payment; an owner (full access) can confirm it anyway with a logged reason */
+      avail.filter(function (a) { return a.canOverride && me().access === 'full'; }).map(function (a) { return '<button class="fmp1-btn fmp1-btn--quiet" data-act="' + a.id + '" data-actoverride title="Owners only. The reason is logged on the job.">' + esc(a.label) + ' before it\'s verified…</button>'; }).join('') +
       '<button class="fmp1-btn fmp1-btn--quiet" data-cutpljob title="Save the homes, cabinets and drawings of this project as a template on its customer">Save as template</button><button class="fmp1-btn fmp1-btn--quiet" data-dup title="Start a new project from this one: customer, cabinets, pricing and drawings">Duplicate project</button>' +
       (me().access === 'full' && !j.testVoid ? '<button class="fmp1-btn fmp1-btn--quiet" data-tv title="For test projects and mistakes: left out of every total and list. Can be restored.">Mark Test / Void</button>' : '');
     var form = '';
     if (ui.act && ui.act.job === j.jobCode) {
       var def = FM.availableActions(j).filter(function (a) { return a.id === ui.act.id; })[0];
-      if (def) form = '<div class="p2-form"><b>' + esc(def.label) + '</b>' + def.fields.map(function (f) {
-        return '<label class="p2-fld"><span>' + (f === 'date' ? 'Date' : 'Reason') + '</span><input class="fmp1-input" data-actfield="' + f + '" ' + (f === 'date' ? 'type="date" value="' + TODAY + '" max="' + TODAY + '"' : 'type="text"') + (f !== 'date' ? ' data-autofocus' : '') + '></label>';
+      var ovr = def && ui.act.override && def.canOverride, flds = def ? def.fields.concat(ovr && def.fields.indexOf('reason') < 0 ? ['reason'] : []) : [];
+      if (def) form = '<div class="p2-form"><b>' + esc(def.label) + (ovr ? ' before it\'s verified' : '') + '</b>' +
+        (ovr ? '<div class="fmp1-note fmp1-note--alert p2-small" role="alert" style="flex-basis:100%"><span>' + esc(def.blockedReason) + ' Confirming now unlocks the factory order before anyone has checked the payment; if it bounces, the cabinets are already ordered. Say why it can\'t wait. Your name and the reason are logged on the job.</span></div>' : '') +
+        flds.map(function (f) {
+        return '<label class="p2-fld"><span>' + (f === 'date' ? 'Date' : ovr ? 'Why it can\'t wait' : 'Reason') + '</span><input class="fmp1-input" data-actfield="' + f + '" ' + (f === 'date' ? 'type="date" value="' + TODAY + '" max="' + TODAY + '"' : 'type="text"') + (f !== 'date' ? ' data-autofocus' : '') + '></label>';
       }).join('') + (def.id === 'order' && window.FMShipping ? '<label class="p2-fld"><span>Wholesale Cabinets order # (optional)</span><input class="fmp1-input" inputmode="numeric" data-actwc placeholder="1000174448"></label><span class="p2-small fmp1-faint" style="flex-basis:100%">Or drop the confirmation email on the <a href="#/job/' + encodeURIComponent(j.jobCode) + '/shipping">Shipping tab</a>; it fills in the lines and the ship date. Tip: in the order notes, ask the carrier to call the shop before delivery (business deliveries come unannounced).</span>' : '') +
-        '<button class="fmp1-btn fmp1-btn--primary" data-actsave>Save</button><button class="fmp1-btn fmp1-btn--quiet" data-actcancel>Cancel</button>' +
+        '<button class="fmp1-btn fmp1-btn--primary" data-actsave>' + (ovr ? 'Confirm it anyway' : 'Save') + '</button><button class="fmp1-btn fmp1-btn--quiet" data-actcancel>Cancel</button>' +
         (ui.act.error ? '<span class="p2-small" role="alert" style="color:var(--fmp1-alert-ink)">' + esc(ui.act.error) + '</span>' : '') + '</div>';
     }
     var head = '<div class="fmp1-card p2-jobhead"><div class="p2-between"><div><span class="fmp1-code">' + esc(j.jobCode) + '</span><h1 class="fmp1-h p2-h1">' + esc(j.customer) + '</h1>' +
@@ -340,7 +347,7 @@
     var live = (j.invoices || []).filter(function (i) { return i.status !== 'void'; });
     if (live.length && !quote) {
       var row = function (i) { var st = FM.invoiceState(i, TODAY), left = i.amountCents - FM.invoicePaidCents(i), paid = st.key === 'paid';
-        return '<li><button class="p2-linkbtn" data-open-inv="' + esc(i.id) + '">' + esc(i.label) + '</button><span class="p2-small ' + (st.key === 'overdue' ? '' : 'fmp1-faint') + '"' + (st.key === 'overdue' ? ' style="color:var(--fmp1-alert-ink)"' : '') + '>' + (paid ? 'Paid' : esc(st.label) + ' · due ' + longDate(i.dueDate)) + '</span><b>' + $f(paid ? i.amountCents : left) + '</b></li>'; };
+        return '<li><button class="p2-linkbtn" data-open-inv="' + esc(i.id) + '">' + esc(i.label) + '</button><span class="p2-small ' + (st.key === 'overdue' ? '' : 'fmp1-faint') + '"' + (st.key === 'overdue' ? ' style="color:var(--fmp1-alert-ink)"' : '') + '>' + (paid ? esc(st.label) : esc(st.label) + ' · due ' + longDate(i.dueDate)) + '</span><b>' + $f(paid ? i.amountCents : left) + '</b></li>'; };
       var openI = live.filter(function (i) { return FM.invoiceState(i, TODAY).key !== 'paid'; }), paidI = live.filter(function (i) { return FM.invoiceState(i, TODAY).key === 'paid'; });
       tiles.push(dashTile('Invoices', '<b>' + $f(s.paidCents) + '</b> <span class="p2-small fmp1-faint">paid of ' + $f(s.invoicedCents) + ' invoiced</span>', s.balanceCents > 0 ? $f(s.balanceCents) + ' still to come' : 'Everything is paid',
         (openI.length ? '<span class="p2-small p2-lbl">Open</span><ul class="p2-list p2-tight">' + openI.map(row).join('') + '</ul>' : '') + (paidI.length ? '<span class="p2-small p2-lbl">Paid</span><ul class="p2-list p2-tight">' + paidI.map(row).join('') + '</ul>' : ''), [href('invoices'), 'All invoices']));
@@ -372,7 +379,7 @@
     if (j.elevations && j.elevations.rooms && j.elevations.rooms.length) sc.push(chip('design', 'data-elprint', 'Elevations', j.elevations.rooms.length + ' room' + (j.elevations.rooms.length === 1 ? '' : 's') + ' · print or save PDF'));
     if (!quote) {
       var ordI = live.filter(function (i) { return FM.invoiceState(i, TODAY).key !== 'paid'; }).concat(live.filter(function (i) { return FM.invoiceState(i, TODAY).key === 'paid'; }));
-      ordI.forEach(function (i) { var st = FM.invoiceState(i, TODAY); sc.push(chip('order', 'data-open-inv="' + esc(i.id) + '"', i.label, st.key === 'paid' ? 'Paid · ' + $f(i.amountCents) : esc(st.label) + ' · ' + $f(i.amountCents - FM.invoicePaidCents(i)))); });
+      ordI.forEach(function (i) { var st = FM.invoiceState(i, TODAY); sc.push(chip('order', 'data-open-inv="' + esc(i.id) + '"', i.label, st.key === 'paid' ? esc(st.label) + ' · ' + $f(i.amountCents) : esc(st.label) + ' · ' + $f(i.amountCents - FM.invoicePaidCents(i)))); });
     }
     (j.changeOrders || []).filter(function (co) { return co.status !== 'withdrawn' && co.kind !== 'outside'; }).forEach(function (co) { sc.push(chip('order', 'data-codoc="' + esc(co.id) + '"', 'Change order ' + co.number, esc(co.status) + ' · ' + $f(co.amountCents || 0))); });
     var shortcuts = sc.length ? '<div class="fmp1-card p2-pad"><div class="p2-between"><span class="fmp1-eyebrow">Documents and PDFs</span><a class="p2-small" href="' + href('documents') + '">All files</a></div><ul class="p2-scs">' + sc.join('') + '</ul></div>' : '';
@@ -436,7 +443,7 @@
           : ' · <span style="color:var(--fmp1-alert-ink)">no check #</span> <button class="p2-linkbtn" data-chkadd="' + esc(key) + '">Add check #</button>';
         return longDate(p.date) + ' · ' + $f(p.amountCents) + ref + (window.P2Invoicing && window.P2Invoicing.payTag ? window.P2Invoicing.payTag(ctx(), j, inv, p, pi) : '');
       }).join('<br>');
-      var tone = st.key === 'paid' ? 'fmp1-pill--good' : st.key === 'overdue' || st.key === 'credit' ? 'fmp1-pill--alert' : 'fmp1-pill--proposed';
+      var tone = st.key === 'paid' && !st.verifying ? 'fmp1-pill--good' : st.key === 'paid' ? 'fmp1-pill--proposed' : st.key === 'overdue' || st.key === 'credit' ? 'fmp1-pill--alert' : 'fmp1-pill--proposed';
       var row = '<tr><td><button class="p2-linkbtn" data-open-inv="' + esc(inv.id) + '">' + esc(inv.label) + '</button><br><span class="fmp1-faint p2-small">Due ' + longDate(inv.dueDate) + '</span>' + (window.P2Invoicing ? window.P2Invoicing.rowTag(ctx(), j, inv) : '') + '</td>' +
         '<td><span class="fmp1-pill ' + tone + '">' + esc(st.label) + '</span></td><td class="r">' + (inv.role === 'change_order' || inv.amountCents < 0 ? '<span class="fmp1-faint p2-small">change order</span>' : share.actual.toFixed(2) + '%') + '</td>' +
         '<td class="r"><b>' + $f(inv.amountCents) + '</b></td><td class="p2-small">' + (pays || '<span class="fmp1-faint">None yet</span>') +
@@ -636,7 +643,9 @@
   function booksDashboard(jobs) {
     var d = BK.dashboard(jobs, TODAY);
     var steps = window.FMSteps ? window.FMSteps.today(store.jobs(), window.FMSign, TODAY, { estimateStatus: window.FMEstimate ? window.FMEstimate.status : null, shipping: window.FMShipping ? function (jj) { return window.FMShipping.attention(jj, TODAY); } : null }) : [];
-    var todos = steps.concat(window.FMInvoicing ? window.FMInvoicing.todo(store.jobs(), TODAY).map(function (x) { x.status = { invoice: 'Send', finance: 'Finance', verify: 'Verify', receipt: 'Receipt' }[x.kind] || 'Invoices'; return x; }) : []).map(function (x) {
+    /* 2.19.1: a deposit waiting for verification shows once (the books task, which says the factory order waits), not again as a generic "verify" to-do */
+    var depWait = d.attention.filter(function (a) { return a.kind === 'verifyDeposit'; }).map(function (a) { return a.jobCode; });
+    var todos = steps.concat(window.FMInvoicing ? window.FMInvoicing.todo(store.jobs(), TODAY).filter(function (x) { return !(x.kind === 'verify' && depWait.indexOf(x.jobCode) >= 0); }).map(function (x) { x.status = { invoice: 'Send', finance: 'Finance', verify: 'Verify', receipt: 'Receipt' }[x.kind] || 'Invoices'; return x; }) : []).map(function (x) {
       var jj = store.job(x.jobCode) || {}; return { jobCode: x.jobCode, tab: x.tab, tone: x.kind === 'remind' || x.kind === 'countersign' || x.tone === 'alert' ? 'alert' : 'check', status: x.status, title: x.text, customer: jj.customer, action: 'Open' }; });
     d.attention = (window.P2Mail ? window.P2Mail.today(ctx()) : []).concat(todos, d.attention);
     var kpis = '<div class="p2-kpis">' + d.kpis.map(function (k) {
@@ -707,8 +716,16 @@
           '<span class="p2-row"><b>' + $f(x.outstandingCents) + '</b><button class="fmp1-btn" data-gopay="' + esc(x.jobCode) + '" data-inv="' + esc(x.invoiceId) + '">Record payment</button></span></li>';
       }).join('') + '</ul></div>';
     }).join('');
-    return head('Deposits due', 'Every unpaid invoice, soonest first: ' + d.count + ' invoices, ' + $f(d.totalCents) + ' in all. Deposits come first because the factory order waits on them.') +
-      (groups || '<div class="fmp1-card p2-pad"><p class="p2-ok">Every invoice is paid.</p></div>');
+    /* 2.19.1 (FIX-PLAN item 1): only issued invoices on signed jobs are owed. Quotes are shown apart, not as money owed. */
+    var extra = '';
+    var waitV = d.factoryHolds.filter(function (x) { return x.waitingVerify; }), notIss = d.notIssued;
+    if (waitV.length) extra += '<div class="fmp1-card p2-pad"><div class="p2-between"><span class="fmp1-eyebrow">Paid, waiting for verification · ' + waitV.length + '</span></div><ul class="p2-list">' + waitV.map(function (x) {
+      return '<li><span>' + jobLink(x.jobCode, x.customer) + ' · ' + esc(x.label) + '<br><span class="fmp1-faint p2-small">Deposit recorded, waiting for verification by someone else. <b style="color:var(--fmp1-alert-ink)">The factory order waits on this.</b></span></span><span class="p2-row"><b>' + $f(x.verifyCents) + '</b><a class="fmp1-btn" href="#/job/' + encodeURIComponent(x.jobCode) + '/invoices">Open invoices</a></span></li>'; }).join('') + '</ul></div>';
+    if (notIss.length) extra += '<div class="fmp1-card p2-pad"><div class="p2-between"><span class="fmp1-eyebrow">Signed, invoices not issued yet · ' + notIss.length + '</span></div><ul class="p2-list">' + notIss.map(function (x) {
+      return '<li><span>' + jobLink(x.jobCode, x.customer) + ' · ' + esc(x.label) + '<br><span class="fmp1-faint p2-small">Not counted as owed until it\'s issued' + (x.holdsFactoryOrder ? ' · <b style="color:var(--fmp1-alert-ink)">factory order waits on this</b>' : '') + '</span></span><span class="p2-row"><b>' + $f(x.outstandingCents) + '</b><a class="fmp1-btn" href="#/job/' + encodeURIComponent(x.jobCode) + '/invoices">Issue the invoices</a></span></li>'; }).join('') + '</ul></div>';
+    var qo = d.quotesOut && d.quotesOut.cents ? '<p class="p2-note">Quotes out: ' + $f(d.quotesOut.cents) + ', not owed yet (' + d.quotesOut.jobs + ' unsigned quote' + (d.quotesOut.jobs === 1 ? '' : 's') + '). They\'re on the <a href="#/books/pipeline">Pipeline</a>, and come here once the contract is signed and the invoices are issued.</p>' : '';
+    return head('Deposits due', 'Every unpaid invoice on a signed job, soonest first: ' + d.count + ' invoice' + (d.count === 1 ? '' : 's') + ', ' + $f(d.totalCents) + ' in all. Deposits come first because the factory order waits on them.') +
+      (groups || '<div class="fmp1-card p2-pad"><p class="p2-ok">Nothing is owed on a signed job right now.</p></div>') + extra + qo;
   }
 
   function booksReconcile(jobs) {
@@ -717,7 +734,8 @@
       return '<tr><td>' + jobLink(x.jobCode, x.customer) + '<br><span class="fmp1-faint p2-small">' + esc(x.jobCode) + '</span></td><td class="r">' + $f(x.contractCents) + '</td><td class="r">' + $f(x.invoicedCents) + '</td><td class="r">' + $f(x.paidCents) + '</td>' +
         '<td>' + (x.clean ? '<span class="p2-ok">✓ Checks out</span>' : '<ul class="p2-errs p2-small">' + x.issues.map(function (i) { return '<li>' + esc(i.text) + '</li>'; }).join('') + '</ul>') + '</td></tr>';
     }).join('');
-    return head('Reconcile', 'For each signed job: do the invoices add up to the contract, are payments recorded with a check number, and is the supplier cost on file? ' + r.cleanCount + ' of ' + r.rows.length + ' jobs check out.') +
+    /* 2.19.1 (FIX-PLAN item 6): it checks what it says: a check # or reference on every payment, and every payment verified */
+    return head('Reconcile', 'For each signed job: do the invoices add up to the contract, does every payment have a check number or reference and has someone other than who recorded it verified it, and is the supplier cost on file? ' + (r.issueCount ? r.cleanCount + ' of ' + r.rows.length + ' jobs check out; ' + r.issueCount + ' thing' + (r.issueCount === 1 ? '' : 's') + ' to fix below.' : 'All ' + r.rows.length + ' jobs check out.')) +
       '<div class="fmp1-card fmp1-table-wrap"><table class="fmp1-table p2-table"><thead><tr><th>Job</th><th class="r">Contract</th><th class="r">Invoiced</th><th class="r">Paid</th><th>Checks</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<p class="p2-note">Bank deposits aren\'t in the Project Builder. Match the payments listed on each job against the bank statement in your accounting system.</p>';
   }
@@ -1069,16 +1087,18 @@
       ui.tv = null; return render();
     }
     if (t.hasAttribute('data-tvrestore') && j) { store.restore(j.jobCode, me()); return render(); }
-    if (t.dataset.act && j) { ui.act = { job: j.jobCode, id: t.dataset.act }; return render(); }
+    if (t.dataset.act && j) { ui.act = { job: j.jobCode, id: t.dataset.act, override: t.hasAttribute('data-actoverride') }; return render(); }
     if (t.hasAttribute('data-actcancel')) { ui.act = null; return render(); }
     if (t.hasAttribute('data-actsave') && j) {
       var input = {}; [].forEach.call(root.querySelectorAll('[data-actfield]'), function (el) { input[el.dataset.actfield] = el.value; });
+      if (ui.act.override) { input.override = true; input.access = me().access; }
       var a = FM.applyAction(j, ui.act.id, input, me().name);
       if (!a.ok) { ui.act.error = a.error; return render(); }
       var def = FM.availableActions(j).filter(function (x) { return x.id === ui.act.id; })[0];
       var wcEl = root.querySelector('[data-actwc]'), wcNo = wcEl ? wcEl.value.trim() : '', nj = a.job, wlog = '';
       if (wcNo && window.FMShipping) { var wo = window.FMShipping.addOrder(nj, { number: wcNo, lines: [], placedOn: input.date }, { by: me().name, today: TODAY }); if (!wo.ok) { ui.act.error = wo.error; return render(); } nj = wo.job; wlog = ' ' + wo.log; }
-      store.update(j.jobCode, function () { return nj; }, def.label + (input.date ? ' (' + input.date + ')' : '') + (input.reason ? ': ' + input.reason : '') + '.' + wlog, me().name);
+      var ovLog = a.job.history && a.job.history[a.job.history.length - 1].override;
+      store.update(j.jobCode, function () { return nj; }, def.label + (input.date ? ' (' + input.date + ')' : '') + (ovLog ? ' before the payment was verified, by ' + me().name + ' (owner override). Reason: ' + ovLog.reason : input.reason ? ': ' + input.reason : '').replace(/[.\s]+$/, '') + '.' + wlog, me().name);
       ui.act = null; return render();
     }
     if (t.dataset.docrm) { ui.docRm = { id: t.dataset.docrm, reason: '' }; return render(); }
