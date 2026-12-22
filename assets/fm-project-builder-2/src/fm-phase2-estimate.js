@@ -15,7 +15,7 @@
   else root.FMEstimate = factory(root.FMQuote);
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (Q) {
   'use strict';
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var STEPS = ['Cabinets', 'Assembly and delivery', 'Extras and discounts', 'Review and approve'];
   var SETTINGS = { minMarginPct: 20 };   // a line priced under this margin (after the manufacturer discount) is flagged
   var EXTRA_KINDS = { product: 'Product (taxed)', labor: 'Labor or install (not taxed)', discount: 'Discount or sale', other: 'Other, not taxed' };
@@ -34,16 +34,49 @@
       discountPctOfCost: pr.discountPctOfCost || 0, labor: laborOf(pr), gaPct: pr.gaPct || 0, taxPct: pr.taxPct || 0 });
   }
 
+  /* A Sale or discount line is a dollar amount (amountCents, stored negative) or, since 2.20.2, a percent (pct: 0–100).
+     A percent comes off cabinets at sell (each model's product subtotal, after any manufacturer discount, × homes) plus
+     product extras, before assembly, G&A, freight and tax (owner, Dec 22, 2026). Its dollars are worked out every time,
+     so they follow the cabinets. Old dollar lines have no pct and work exactly as before; nothing stored is migrated. */
+  function isPct(x) { return !!x && x.kind === 'discount' && x.pct != null && x.pct !== '' && !isNaN(+x.pct); }
+  function pctOf(x) { return Math.min(100, Math.max(0, Math.abs(+x.pct))); }
+  function pctText(p) { return String(Math.round(p * 100) / 100) + '%'; }
+  /* What a percent discount is a percent of. */
+  function pctBase(job) {
+    var cab = (job.models || []).reduce(function (t, m) {
+      if (!(m.lines || []).length) return t; var p = priceModel(job, m); return t + (p && p.ok ? p.summary.productCents * (m.qty || 1) : 0); }, 0);
+    var prod = (job.extras || []).reduce(function (t, x) { return t + (!blank(x.label) && x.kind === 'product' && x.amountCents > 0 ? x.amountCents : 0); }, 0);
+    return { cabinetsCents: cab, productExtrasCents: prod, baseCents: cab + prod };
+  }
+  function pctCents(base, x) { var a = -cents(base.baseCents * pctOf(x) / 100); return a === 0 ? 0 : a; }   // never "−0"
+  /* How the customer's documents name a line: "Discount (10%)" for a percent sale, its own label otherwise. */
+  function docLabel(r) {
+    if (r.pct == null) return r.label;
+    var l = String(r.label || '').trim(); return (!l || /^sale or discount$/i.test(l) ? 'Discount' : l) + ' (' + pctText(r.pct) + ')';
+  }
+
   /* Extras and discounts on the whole job (hardware, crown, freight, install, a sale). Product extras carry sales tax. */
   function extras(job) {
-    var pr = job.pricing || {}, list = (job.extras || []).filter(function (x) { return !blank(x.label) && x.amountCents; });
+    var pr = job.pricing || {}, base = null;
+    var list = (job.extras || []).filter(function (x) { return !blank(x.label) && (x.amountCents || isPct(x)); });
     var rows = list.map(function (x) {
-      var kind = EXTRA_KINDS[x.kind] ? x.kind : (x.amountCents < 0 ? 'discount' : 'product');
-      var amt = kind === 'discount' ? -Math.abs(x.amountCents) : x.amountCents;
+      var kind = EXTRA_KINDS[x.kind] ? x.kind : (x.amountCents < 0 ? 'discount' : 'product'), pct = isPct(x) ? pctOf(x) : null;
+      if (pct != null && !base) base = pctBase(job);
+      var amt = pct != null ? pctCents(base, x) : kind === 'discount' ? -Math.abs(x.amountCents) : x.amountCents;
       var taxable = kind === 'product' || (kind === 'discount' && x.taxable !== false);
-      return { label: x.label, kind: kind, amountCents: amt, taxable: taxable, taxCents: taxable ? cents(amt * (pr.taxPct || 0) / 100) : 0, costCents: x.costCents || 0 };
-    });
+      var row = { label: x.label, kind: kind, amountCents: amt, taxable: taxable, taxCents: taxable && amt ? cents(amt * (pr.taxPct || 0) / 100) : 0, costCents: x.costCents || 0 };
+      if (pct != null) { row.pct = pct; row.baseCents = base.baseCents; }
+      row.docLabel = docLabel(row);
+      return row;
+    }).filter(function (r) { return r.amountCents || r.pct == null; });   // a 0% line adds nothing and prints nothing
     return { rows: rows, amountCents: rows.reduce(function (t, r) { return t + r.amountCents; }, 0), taxCents: rows.reduce(function (t, r) { return t + r.taxCents; }, 0), costCents: rows.reduce(function (t, r) { return t + r.costCents; }, 0) };
+  }
+  /* Keep each percent line's stored amountCents equal to its worked-out dollars, for anything that reads the raw line. */
+  function syncPct(job) {
+    if (!(job.extras || []).some(isPct)) return job;
+    var base = pctBase(job);
+    job.extras.forEach(function (x) { if (isPct(x)) x.amountCents = pctCents(base, x); });
+    return job;
   }
 
   /* Totals for the running bar and the contract: each model × homes, plus extras; or the agreed bid. */
@@ -106,7 +139,7 @@
     return JSON.stringify({
       m: (job.models || []).map(function (m) { return [m.name, m.qty || 1, (m.lines || []).map(function (l) { return [l.sku, l.qty, l.unitCostCents, l.markupPct, !!l.noCharge]; })]; }),
       p: [pr.markupPct, pr.discountPctOfCost, pr.gaPct, pr.taxPct, pr.assemblyHours, pr.assemblyRateCents, pr.assemblyCents, (pr.plan || []).join('/')],
-      x: (job.extras || []).map(function (x) { return [x.label, x.kind, x.amountCents]; }), b: job.bid ? job.bid.bidCents : null
+      x: (job.extras || []).map(function (x) { return isPct(x) ? [x.label, x.kind, "pct", pctOf(x)] : [x.label, x.kind, x.amountCents]; }), b: job.bid ? job.bid.bidCents : null
     });
   }
   function status(job) {
@@ -141,6 +174,6 @@
   var CHECK_GROUPS = [['elev', 'Elevations vs. estimate'], ['book', 'Price book'], ['margin', 'Margins'], ['math', 'Math and totals']];
 
   return { VERSION: VERSION, CHECK_GROUPS: CHECK_GROUPS, STEPS: STEPS, SETTINGS: SETTINGS, EXTRA_KINDS: EXTRA_KINDS, APPROVAL_HOW: APPROVAL_HOW, money: money,
-           priceModel: priceModel, extras: extras, totals: totals, review: review, fingerprint: fingerprint, status: status, approve: approve,
+           priceModel: priceModel, extras: extras, isPct: isPct, pctBase: pctBase, pctText: pctText, docLabel: docLabel, syncPct: syncPct, totals: totals, review: review, fingerprint: fingerprint, status: status, approve: approve,
            needsDesignApproval: needsDesignApproval, approveDesign: approveDesign };
 }));

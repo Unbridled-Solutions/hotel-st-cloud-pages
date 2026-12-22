@@ -1,8 +1,9 @@
 {
   "package": "fm-project-builder-phase1",
-  "version": "2.20.1",
+  "version": "2.20.2",
   "created": "2026-10-27",
   "changes": [
+    "2.20.2:  Percent discount on quotes and change orders (HANDOFF §58). Discount extras may carry pct (0-100): off cabinets at sell + product extras (CO: added side only), before assembly, G&A, freight and tax; taxable, so it lowers the tax. FMEstimate 1.2.0 (pctBase, pctCents, docLabel, syncPct; old fingerprints unchanged), FMDocs 1.6.0 (renderExtrasDoc customer page, discountRows on invoice), FMChangeOrder 0.6.0-phase2 (pct extras, pctLabel), FMCloseout 1.3.0 (discount item). $ off / % off switch with live dollars on the estimate and change orders. New tests/discount.test.js. No migration, no server work. phase2.html and phase2-app.js unchanged.",
     "2.20.1:  Drafts list and invoice trace use the standard table look (HANDOFF §57). renderDrafts table gets fmp1-table (+ fmp1-table-wrap, p2-drafts hook); iv-trace gets fmp1-table. phase2-flows.js built from the live file so Hermes's decimal-typing fix (raw text in percent boxes, num() at pricing and create) is now in source. New tests/tables.test.js. No data or server change. phase2.html unchanged.",
     "2.20.0:  Project drafts and the Dec 21 quick wins (FIX-PLAN items 31, 9, 15, 17, 18, 19, 22, 26, 27; HANDOFF §56). New top-level state.projectDrafts (FMStore 0.3.0: projectDrafts, projectDraft, saveProjectDraft, removeProjectDraft; statics hasDraftWork, draftSummary, draftName; DRAFTS log code); the live save adapter must keep it. New project opens on the drafts list (Continue, Delete, Start a blank project), Save as draft and Delete draft, drafts shelved on leave/duplicate/template/referral, removed on create; never counted in totals. Shipping type-in on unrecognised email; no Sample data when FM_CONFIG.live; close-out What you received in plain words; quote footer initials/date filled on signing; buyer contact email (optional FM_CONFIG.contactEmail, default hello@fremontmakers.com); method-aware payment reference words, change order Ready to sign / Out for signature, Planned invoice status; margin labels say their basis; plain words for Invoice trace, issuing, SKU, G&A and menu count badges. phase2.html unchanged.",
     "2.19.1:  Owner-approved fixes from the Dec 13 review (FIX-PLAN items 1, 4, 5, 6, 30; HANDOFF §55). Dashboard and Deposits due count only issued invoices on signed jobs, quotes shown as 'Quotes out: $X, not owed yet' (FMBooks 0.2.0; legacy imported jobs count as issued via toBooks legacy flag). Confirm deposit received needs a verified payment, full-access override with a logged reason (FMLedger 1.1.0). One status 'Paid, waiting for verification'; Next up never 'Collect…' on $0 (FMSteps 1.2.0 moneyNext, FMInvoicing 1.2.0). Reconcile flags missing check number/reference and unverified payments. Quotation PDFs read SKUs that wrap onto two lines; short reads offer 'Add the missing line' and 'Add N lines anyway ($X short)' with a confirm (FMSupplierPdf 1.2.0; Braddy Delilah House fixture, 14 lines, $3,799.02). Optional history[].override only. phase2.html unchanged.",
@@ -74,12 +75,12 @@
     "COR FM-2609-276 · Willow Creek Estates.pdf",
     "FM-2609-314 · Braddy Builders COR 1.pdf"
   ],
-  "tests": 34,
+  "tests": 36,
   "files": [
     {
       "path": "HANDOFF.md",
-      "bytes": 293707,
-      "sha256": "917b18cf251603c3460dbf2100210c785450a6c01d4b219d38709d8376af7f5e"
+      "bytes": 297486,
+      "sha256": "2048ad1054a0fba3c22b9b18c55de5b62ef44771392a55997e6b60cc72a84f1d"
     },
     {
       "path": "HERMES-LAUNCH.md",
@@ -88,8 +89,8 @@
     },
     {
       "path": "RELEASE-NOTES.md",
-      "bytes": 25815,
-      "sha256": "63bd5bf5b4e9d3ebe9280e4596f514eee672744915642a98b80b9cd70e6527ce"
+      "bytes": 26917,
+      "sha256": "786fa65e39960db55a6969385b1e0f637b76ebaf8411d2e031e85cbe0ec12aba"
     },
     {
       "path": "UPGRADE-2.10.0-to-2.11.0.md",
@@ -160,6 +161,36 @@
       "path": "UPGRADE-2.17.3-to-2.17.4.md",
       "bytes": 3410,
       "sha256": "aa45b15ffd1323e99dbe97770ba1f9fbba7c3f19e4c90eb65cde52906c5d3399"
+    },
+    {
+      "path": "UPGRADE-2.17.3-to-2.18.0.md",
+      "bytes": 4751,
+      "sha256": "da7cfeb9f98e3805e5380703ba5c0926158a2517fdce1a25ff1f350e6572493f"
+    },
+    {
+      "path": "UPGRADE-2.18.0-to-2.19.0.md",
+      "bytes": 5363,
+      "sha256": "73b3563f1df4be2656e4854abcff7a6130d84cffead9ae46c640edafe24e016d"
+    },
+    {
+      "path": "UPGRADE-2.19.0-to-2.19.1.md",
+      "bytes": 4536,
+      "sha256": "2d4ef7790e4999d12bdddf7abba30e6a05801514603c51ba7cdf908cc25e41dd"
+    },
+    {
+      "path": "UPGRADE-2.19.1-to-2.20.0.md",
+      "bytes": 5777,
+      "sha256": "a32652e8700bff9fb1b7d7423c4cdc1584689d393861bc36a04147900fade05a"
+    },
+    {
+      "path": "UPGRADE-2.20.0-to-2.20.1.md",
+      "bytes": 3067,
+      "sha256": "d5c0d1689f166defdd2cb55339a9a305bfc868507cbaeb48da1dca47f4c95af3"
+    },
+    {
+      "path": "UPGRADE-2.20.1-to-2.20.2.md",
+      "bytes": 3548,
+      "sha256": "66589ae9c5a3b7e72928b41d2b4f12013a377840413dcc4f35f488eaa617ebba"
     },
     {
       "path": "UPGRADE-2.7.2-to-2.8.0.md",
@@ -283,8 +314,8 @@
     },
     {
       "path": "preview/phase2-contract.js",
-      "bytes": 16103,
-      "sha256": "60c6722e5c7235bcb381bff263e9b4c968b6d0851fc16af25b666021e68ae97b"
+      "bytes": 16117,
+      "sha256": "a0ef95fd8dab7e6edbce32f39900fae1db111d77127082b429b7d66011aec80c"
     },
     {
       "path": "preview/phase2-customers.js",
@@ -308,13 +339,13 @@
     },
     {
       "path": "preview/phase2-estimate.js",
-      "bytes": 44008,
-      "sha256": "ebd201e2cb6bbd245db5be8ce4c5654bf25d73fc7b705245c9004c6220aa4df9"
+      "bytes": 48410,
+      "sha256": "e589f17704d49649d14eac53729d81a41a01debb2e73cb0868425c5bd4d9e67e"
     },
     {
       "path": "preview/phase2-flows.js",
-      "bytes": 175651,
-      "sha256": "4acb146afb7c2b2f54571337ebeb678f49d1bd2fb4f48b438bf5ea7a0243745b"
+      "bytes": 179888,
+      "sha256": "0dfc042c1a0b93fb8d440c0afdcff364a252a950362e5c36d84acd198fa5a951"
     },
     {
       "path": "preview/phase2-group3.js",
@@ -398,8 +429,8 @@
     },
     {
       "path": "src/fm-phase1-docs.js",
-      "bytes": 31539,
-      "sha256": "97212b35c495d6abf6f5af9a26ac6c4d1c3bf5f3cebee3e691301b0cb84ef958"
+      "bytes": 34412,
+      "sha256": "088c7ca1fe3e694320ac12a719d09254efee2068c9f02801c30384a7e51b79b2"
     },
     {
       "path": "src/fm-phase1-ledger.js",
@@ -453,13 +484,13 @@
     },
     {
       "path": "src/fm-phase2-changeorder.js",
-      "bytes": 41798,
-      "sha256": "d44f501163e54b3c86c2a99fe1e7ad9c230db1de588beac6f6bbd30f4c6c6e3a"
+      "bytes": 42874,
+      "sha256": "6a83082018f1e341e7b1836f46ebc73d559af361cd6f980f1410d5e43d624ac8"
     },
     {
       "path": "src/fm-phase2-closeout.js",
-      "bytes": 18385,
-      "sha256": "79b593f56f596dac8f66a147af92b702e8308241a69d08dc0c913d7238bcee98"
+      "bytes": 19181,
+      "sha256": "608c72fcb30717239864b5d009890d178c6ef24ff0faf27bd17b2be586107f72"
     },
     {
       "path": "src/fm-phase2-colors.js",
@@ -498,8 +529,8 @@
     },
     {
       "path": "src/fm-phase2-estimate.js",
-      "bytes": 13771,
-      "sha256": "df6b8206b4d750fa6fc2ff68246192d70b86083ca316e2461fc02653449843ad"
+      "bytes": 16375,
+      "sha256": "3462b6436658e68779ab3b4a136100a521ff59608df8c00cc16cce4032e99077"
     },
     {
       "path": "src/fm-phase2-files.js",
@@ -627,6 +658,11 @@
       "sha256": "46d572f925b4a18154ef56ebc743a3a07d2ff7bb0691988ce3d399daf45d4db9"
     },
     {
+      "path": "tests/discount.test.js",
+      "bytes": 8934,
+      "sha256": "2705e762188a85bf6fd3e140d9ca3690115fa413d68e865261b7d08157c736ad"
+    },
+    {
       "path": "tests/docs.test.js",
       "bytes": 10135,
       "sha256": "ae8146fa84a4bdd872fd421e3ee62d72e7f306148826b0a577512b6e707a34c1"
@@ -650,6 +686,11 @@
       "path": "tests/files.test.js",
       "bytes": 6072,
       "sha256": "59fbbb92b123c9d75cf9763670df3167eee7d8dc39e8e9d13c488e08cfec04cf"
+    },
+    {
+      "path": "tests/fixtures/braddy-delilah-quotation.js",
+      "bytes": 4943,
+      "sha256": "37be4bb4608605ab69e6bb79564f454b88f8bc31acf48cedb4f7926676344c4f"
     },
     {
       "path": "tests/fixtures/legacy-bundle-2026-11-05.js",
@@ -747,44 +788,14 @@
       "sha256": "dbdde53acf41d9fc9d8fa04e82574c8c7c7511e625ac84ab0a0037033ea9dc47"
     },
     {
-      "path": "tests/theme.test.js",
-      "bytes": 2653,
-      "sha256": "29913d2a87eec230a80ba078834f6d7a6a721afb330683693c4a2fdf07fd4b4a"
-    },
-    {
       "path": "tests/tables.test.js",
       "bytes": 2357,
       "sha256": "f26da2cb8870fa9f9f826fce3add3c5bd9fe970a94a4b62860ea8f4b72ae375f"
     },
     {
-      "path": "UPGRADE-2.17.3-to-2.18.0.md",
-      "bytes": 4751,
-      "sha256": "da7cfeb9f98e3805e5380703ba5c0926158a2517fdce1a25ff1f350e6572493f"
-    },
-    {
-      "path": "UPGRADE-2.18.0-to-2.19.0.md",
-      "bytes": 5363,
-      "sha256": "73b3563f1df4be2656e4854abcff7a6130d84cffead9ae46c640edafe24e016d"
-    },
-    {
-      "path": "tests/fixtures/braddy-delilah-quotation.js",
-      "bytes": 4943,
-      "sha256": "37be4bb4608605ab69e6bb79564f454b88f8bc31acf48cedb4f7926676344c4f"
-    },
-    {
-      "path": "UPGRADE-2.19.0-to-2.19.1.md",
-      "bytes": 4536,
-      "sha256": "2d4ef7790e4999d12bdddf7abba30e6a05801514603c51ba7cdf908cc25e41dd"
-    },
-    {
-      "path": "UPGRADE-2.19.1-to-2.20.0.md",
-      "bytes": 5777,
-      "sha256": "a32652e8700bff9fb1b7d7423c4cdc1584689d393861bc36a04147900fade05a"
-    },
-    {
-      "path": "UPGRADE-2.20.0-to-2.20.1.md",
-      "bytes": 3067,
-      "sha256": "d5c0d1689f166defdd2cb55339a9a305bfc868507cbaeb48da1dca47f4c95af3"
+      "path": "tests/theme.test.js",
+      "bytes": 2653,
+      "sha256": "29913d2a87eec230a80ba078834f6d7a6a721afb330683693c4a2fdf07fd4b4a"
     }
   ],
   "address": {

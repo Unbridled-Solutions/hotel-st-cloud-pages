@@ -17,7 +17,7 @@
   else root.FMCloseout = factory(root.FMPhase1);
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (FM) {
   'use strict';
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
   function blank(s) { return s == null || String(s).trim() === ''; }
   function money(c) { var n = Math.abs(c); return (c < 0 ? '−' : '') + '$' + Math.floor(n / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + ('0' + (n % 100)).slice(-2); }
 
@@ -135,6 +135,9 @@
     if (unverified) items.push({ key: 'verified', ok: false, text: unverified + ' payment' + (unverified > 1 ? 's' : '') + ' not verified yet (full access, someone other than who recorded it)' });
     if ((job.invoices || []).some(function (i) { return i.status !== 'void' && i.number; })) items.push({ key: 'finance', ok: !!job.financeSent, text: job.financeSent ? 'Executed agreement and invoices sent to finance' : 'The executed agreement and invoices haven\'t gone to finance' });
     items.push({ key: 'costs', ok: c.count > 0, text: c.count ? c.count + ' supplier invoice' + (c.count > 1 ? 's' : '') + ' logged, ' + money(c.actualCents) + ' actual cost' : 'No supplier invoices logged yet (gross profit uses the quoted cost)' });
+    var ESm = typeof FMEstimate !== 'undefined' ? FMEstimate : null;   // 2.20.2: a percent discount, in dollars, so the billing check shows what came off
+    if (ESm && ESm.totals && !job.bid && !job.grandfathered) ESm.totals(job).extras.rows.filter(function (r) { return r.pct != null; }).forEach(function (r) {
+      items.push({ key: 'discount', ok: true, info: true, text: r.docLabel + ' −' + money(-r.amountCents) + ' is in the contract total (' + r.pct + '% of ' + money(r.baseCents) + ' in cabinets and product extras)' }); });
     items.push({ key: 'margin', ok: true, info: true, text: mg.actualPct != null ? 'Final margin ' + mg.actualPct + '% (estimate ' + (mg.quotedPct == null ? '—' : mg.quotedPct + '%') + (mg.diffCents ? '; cost ' + (mg.diffCents > 0 ? money(mg.diffCents) + ' over' : money(-mg.diffCents) + ' under') + ' the estimate' : '') + ')' : 'Margin on the estimate: ' + (mg.quotedPct == null ? '—' : mg.quotedPct + '%') });
     var blockers = items.filter(function (i) { return !i.ok && i.key !== 'costs'; });
     return { items: items, ready: !blockers.length, blockers: blockers, margin: mg };
@@ -188,7 +191,8 @@
     out.push({ what: 'Cabinets and parts (after the manufacturer discount)', taxed: true });
     if (pr.assemblyHours || pr.assemblyCents) out.push({ what: 'Assembly labor', taxed: false, note: 'owner\'s decision, Nov 19' });
     if (pr.gaPct) out.push({ what: 'G&A', taxed: false });
-    (job.extras || []).forEach(function (x) { out.push({ what: x.label || 'Extra', taxed: x.kind === 'product' || (x.kind === 'discount' && x.taxable !== false), note: x.kind === 'discount' ? 'a discount lowers the taxed amount' : '' }); });
+    var ESm = typeof FMEstimate !== 'undefined' ? FMEstimate : null;
+    (job.extras || []).forEach(function (x) { var isP = ESm && ESm.isPct && ESm.isPct(x); out.push({ what: isP ? ESm.docLabel({ label: x.label, pct: Math.min(100, Math.abs(+x.pct)) }) : (x.label || 'Extra'), taxed: x.kind === 'product' || (x.kind === 'discount' && x.taxable !== false), note: x.kind === 'discount' ? (isP ? 'a percent of the cabinets and product extras; ' : '') + 'a discount lowers the taxed amount' : '' }); });
     return out;
   }
 

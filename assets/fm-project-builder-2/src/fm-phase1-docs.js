@@ -7,6 +7,7 @@
  *   renderInvoiceDoc(job, inv, opts)     one invoice: amount, share of the current total, due, paid / check #
  *   renderScheduleDoc(job, opts)         payment schedule: every invoice with due date, status, amount
  *   renderBidQuoteDoc(priced, bid, meta) a bid-priced job's quote: quantities, no prices, one agreed price (§18)
+ *   renderExtrasDoc(totals, meta)        2.20.2: the estimate's extras and discounts ("Discount (10%)"), adding up to the estimate total
  *   renderPacket(job, opts)              contract packet: builder order, Customer Sales Agreement, schedule, invoices, quote pages, elevations
  *   renderAgreementDoc(job, opts)        the Customer Sales Agreement (wording in FMAgreement), with signature blocks
  *   renderBuilderOrderDoc(job, opts)     a builder order's models and houses
@@ -22,7 +23,7 @@
   if (isNode) module.exports = api; else root.FMDocs = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (FM, Q, AG) {
   'use strict';
-  var VERSION = '1.5.0';
+  var VERSION = '1.6.0';
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function longDate(iso) {
@@ -106,6 +107,31 @@
     return longDate(p.date) + (p.reference ? ' · ' + (chk ? 'Check ' : p.method === 'card' ? 'Card ' : 'Ref. ') + esc(p.reference) : chk ? ' · <span class="missing">no check number recorded</span>' : '');
   }
 
+  /* 2.20.2: the estimate's sales and discounts, as the customer's documents name them ("Discount (10%)"), with their dollars.
+     Uses FMEstimate when the page has it; a bid-priced job shows one agreed price, so it lists none. */
+  function discountRows(job) {
+    var ES = typeof FMEstimate !== 'undefined' ? FMEstimate : null;
+    if (!ES || !ES.extras || !job || job.bid || job.grandfathered || !(job.extras || []).length) return [];
+    return ES.extras(job).rows.filter(function (r) { return r.kind === 'discount' && r.amountCents; });
+  }
+  /*
+   * The estimate's extras and discounts as a customer page, after the quote pages, so the pages add up to the estimate total.
+   * t: FMEstimate.totals(job). meta: { jobCode, buyer, quoteDate, logoBase }. Prices only: never cost, markup or margin.
+   */
+  function renderExtrasDoc(t, meta) {
+    meta = meta || {};
+    var rows = (t.extras && t.extras.rows) || []; if (!rows.length) return '';
+    var lines = t.models.filter(function (m) { return m.ok; }).map(function (m) { return '<tr><td>' + esc(m.name) + (m.homes > 1 ? ' × ' + m.homes + ' homes' : '') + '<span class="sub-inline">Final Job Quote total, with its sales tax</span></td><td class="r">' + FM.fmt(m.totalCents) + '</td></tr>'; })
+      .concat(rows.map(function (r) {
+        return '<tr><td>' + esc(r.docLabel || r.label) + (r.pct != null ? '<span class="sub-inline">' + esc(String(Math.round(r.pct * 100) / 100)) + '% of ' + FM.fmt(r.baseCents) + ', the cabinets and product extras before assembly, freight and tax</span>' : '') + '</td><td class="r">' + FM.fmt(r.amountCents) + '</td></tr>'; }));
+    if (t.extras.taxCents) lines.push('<tr><td>Sales tax on these lines' + (t.extras.taxCents < 0 ? '<span class="sub-inline">a discount lowers the sales tax</span>' : '') + '</td><td class="r">' + FM.fmt(t.extras.taxCents) + '</td></tr>');
+    return sheet('Extras and discounts',
+      head('Final Job Quote · extras and discounts', 'Extras and discounts', meta) +
+      '<section class="doc-fields">' + field('Buyer', esc(meta.buyer)) + field('Job', esc(meta.jobCode)) + field('Quote date', longDate(meta.quoteDate)) + '</section>' +
+      '<table class="doc-inv"><tbody>' + lines.join('') + '<tr class="is-total"><td>Estimate total</td><td class="r">' + FM.fmt(t.itemizedCents) + '</td></tr></tbody></table>' +
+      '<p class="doc-note">Every amount above is calculated from the amounts printed before it.</p>', meta.pageLabel || 'Extras and discounts');
+  }
+
   /* One invoice. opts: { today, logoBase, index, count } */
   function renderInvoiceDoc(job, inv, opts) {
     opts = opts || {};
@@ -113,10 +139,11 @@
     var due = Math.max(0, inv.amountCents - paid), isPaid = paid >= inv.amountCents && inv.amountCents > 0;
     var isCO = inv.role === 'change_order';
     var rows = [
-      ['Contract total' + (s.changeOrderCents ? ' (including change orders)' : ''), FM.fmt(s.currentCents)],
+      ['Contract total' + (s.changeOrderCents ? ' (including change orders)' : ''), FM.fmt(s.currentCents)]
+    ].concat(discountRows(job).map(function (r) { return [esc(r.docLabel) + ' <span class="sub-inline">already taken off the contract total</span>', FM.fmt(r.amountCents)]; })).concat([
       [esc(inv.label) + (isCO ? '' : ' <span class="sub-inline">' + share.actual.toFixed(2) + '% of the contract total</span>'), FM.fmt(inv.amountCents)],
       ['Due', longDate(inv.dueDate)]
-    ];
+    ]);
     var pl = payLine(inv);
     if (pl) rows.push(['Paid', pl + (paid < inv.amountCents ? ' · ' + FM.fmt(paid) : '')]);
     var table = '<table class="doc-inv"><tbody>' + rows.map(function (r) { return '<tr><td>' + r[0] + '</td><td class="r">' + r[1] + '</td></tr>'; }).join('') +
@@ -324,5 +351,5 @@
       'Change order ' + co.number);
   }
 
-  return { VERSION: VERSION, INITIALS: INITIALS, exhibitList: exhibitList, renderAgreementDoc: renderAgreementDoc, renderBuilderOrderDoc: renderBuilderOrderDoc, renderChangeOrderDoc: renderChangeOrderDoc, renderInvoiceDoc: renderInvoiceDoc, renderScheduleDoc: renderScheduleDoc, renderBidQuoteDoc: renderBidQuoteDoc, renderPacket: renderPacket, renderElevationDocs: renderElevationDocs };
+  return { VERSION: VERSION, INITIALS: INITIALS, exhibitList: exhibitList, renderAgreementDoc: renderAgreementDoc, renderBuilderOrderDoc: renderBuilderOrderDoc, renderChangeOrderDoc: renderChangeOrderDoc, renderInvoiceDoc: renderInvoiceDoc, renderScheduleDoc: renderScheduleDoc, renderBidQuoteDoc: renderBidQuoteDoc, renderExtrasDoc: renderExtrasDoc, discountRows: discountRows, renderPacket: renderPacket, renderElevationDocs: renderElevationDocs };
 }));

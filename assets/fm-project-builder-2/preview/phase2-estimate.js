@@ -41,7 +41,7 @@
     if (/\/estimate\/review$/.test(location.hash)) { u.step = 3; history.replaceState(null, '', location.hash.replace(/\/review$/, '')); }   // links that mean "approve it" open Review
     var tone = st.key === 'approved' ? 'fmp1-pill--good' : st.key === 'changed' ? 'fmp1-pill--alert' : 'fmp1-pill--proposed';
     var bar = '<div class="fmp1-card p2-pad es-bar"><div class="es-total"><span class="fmp1-eyebrow">Estimate total</span><b>' + $f(t.totalCents) + '</b>' +
-      '<span class="p2-small fmp1-faint">' + t.lineCount + ' cabinet line' + (t.lineCount === 1 ? '' : 's') + (t.models.length > 1 ? ' · ' + t.models.length + ' models' : '') + (t.extras.rows.length ? ' · ' + t.extras.rows.length + ' extra' + (t.extras.rows.length > 1 ? 's' : '') : '') + ' · tax ' + $f(t.taxCents) + (t.bid ? ' · priced by bid' : '') + '</span></div>' +
+      '<span class="p2-small fmp1-faint">' + t.lineCount + ' cabinet line' + (t.lineCount === 1 ? '' : 's') + (t.models.length > 1 ? ' · ' + t.models.length + ' models' : '') + (t.extras.rows.length ? ' · ' + t.extras.rows.length + ' extra' + (t.extras.rows.length > 1 ? 's' : '') : '') + t.extras.rows.filter(function (x) { return x.pct != null; }).map(function (x) { return ' · ' + esc(x.docLabel) + ' −' + $f(-x.amountCents); }).join('') + ' · tax ' + $f(t.taxCents) + (t.bid ? ' · priced by bid' : '') + '</span></div>' +
       '<span class="p2-row">' + (st.key === 'approved' ? '' : '<span class="fmp1-pill ' + tone + '">' + esc(st.label) + '</span>') + '</span></div>' + lockBar(c, j, st, t, u) +
       (locked(j) ? '' : '<nav class="es-steps" aria-label="Estimate steps">' + ES.STEPS.map(function (s, i) { return '<a href="#" data-esstep="' + i + '"' + (u.step === i ? ' aria-current="step"' : '') + '><span>' + (i + 1) + '</span> ' + esc(s) + '</a>'; }).join('') + '</nav>');
     if (!ed && !locked(j) && j.stage !== 'quote') bar += '<div class="fmp1-note fmp1-note--info p2-small"><span>This is the estimate as contracted. Changes after signing go through a change order.</span></div>';
@@ -116,16 +116,35 @@
       '<details class="es-more"' + (u.more ? ' open' : '') + '><summary class="p2-small"><b>This job\'s pricing settings</b> (markup, manufacturer discount, G&amp;A, tax)</summary><div class="es-grid">' +
       f('Markup % (older lines)', 'markupPct', p.markupPct, 'New lines use the <a href="#/pricebook">price book</a>. This re-prices lines added before it that weren\'t set by hand.') + f('Mfr. discount % of cost', 'discountPctOfCost', p.discountPctOfCost) + f('G&amp;A %', 'gaPct', p.gaPct) + f('Sales tax %', 'taxPct', p.taxPct, 'On product only') + '</div></details>' + (window.P2Group3 ? window.P2Group3.taxPanel(c, j) : '');
   }
+  /* The line under a discount: "10% off · −$124.05 of $1,240.50 …", or what to fix. typed: what's in the box right now (live, before it saves). */
+  function pctLive(c, j, x, i, u, typed) {
+    var $f = c.money, isPct = ES.isPct(x) || (u.pctMode && u.pctMode[i]);
+    if (!isPct) return '<span class="fmp1-faint">Dollars off the job. It lowers the tax.</span>';
+    var raw = typed != null ? String(typed).trim() : u.pctErr && u.pctErr[i] ? u.pctErr[i].v : ES.isPct(x) ? String(x.pct) : '';
+    var p = parseFloat(raw.replace(/[%\s]/g, '')), base = ES.pctBase(j).baseCents;
+    if (!raw) return '<span class="fmp1-faint">Type the percent, like 10. It comes off the ' + $f(base) + ' of cabinets and product extras.</span>';
+    if (isNaN(p) || p < 0 || p > 100) return '<span role="alert" style="color:var(--fmp1-alert-ink)">Enter a percent from 0 to 100.' + (ES.isPct(x) ? ' The estimate still uses ' + x.pct + '%.' : '') + '</span>';
+    return p + '% off · <b>−' + $f(Math.round(base * p / 100)) + '</b><br><span class="fmp1-faint">of ' + $f(base) + ' in cabinets and product extras</span>';
+  }
   function step3(c, j, u, ed) {
     var esc = c.esc, list = j.extras || [], dis = ed ? '' : ' disabled';
     var rows = list.map(function (x, i) {
+      var amt = '<input class="fmp1-input p2-amt" inputmode="decimal" data-esx="' + i + ':amount" value="' + (x.amountCents ? (Math.abs(x.amountCents) / 100).toFixed(2) : '') + '" placeholder="0.00" aria-label="Amount"' + dis + '>';
+      if (x.kind === 'discount') {   // 2.20.2: dollars off or a percent of the cabinets and product extras
+        var isPct = ES.isPct(x) || (u.pctMode && u.pctMode[i]), pv = isPct && ES.isPct(x) ? +x.pct : '';
+        amt = '<div class="p2-row" style="justify-content:flex-end;gap:6px;flex-wrap:nowrap"><span class="p2-chips" role="group" aria-label="Discount in dollars or percent" style="flex-wrap:nowrap;gap:0">' +
+          '<button class="fmp1-btn" data-esxmode="' + i + ':usd" aria-pressed="' + !isPct + '"' + dis + '>$ off</button><button class="fmp1-btn" data-esxmode="' + i + ':pct" aria-pressed="' + !!isPct + '"' + dis + '>% off</button></span>' +
+          (isPct ? '<input class="fmp1-input p2-amt" inputmode="decimal" data-esx="' + i + ':pct" value="' + (u.pctErr && u.pctErr[i] ? esc(u.pctErr[i].v) : pv) + '" placeholder="10" aria-label="Percent off" style="width:4.2em;min-width:0"' + (u.pctErr && u.pctErr[i] ? ' aria-invalid="true"' : '') + dis + '><span aria-hidden="true">%</span>'
+                 : amt.replace('aria-label="Amount"', 'aria-label="Dollars off"')) + '</div>' +
+          '<div class="p2-small" data-eslive="' + i + '" aria-live="polite" style="margin-top:4px">' + pctLive(c, j, x, i, u) + '</div>';
+      }
       return '<tr><td><input class="fmp1-input" data-esx="' + i + ':label" value="' + esc(x.label) + '" aria-label="What it is"' + dis + '></td>' +
         '<td><select class="fmp1-input" data-esx="' + i + ':kind"' + dis + '>' + Object.keys(ES.EXTRA_KINDS).map(function (k) { return '<option value="' + k + '"' + ((x.kind || 'product') === k ? ' selected' : '') + '>' + esc(ES.EXTRA_KINDS[k]) + '</option>'; }).join('') + '</select></td>' +
-        '<td class="r"><input class="fmp1-input p2-amt" inputmode="decimal" data-esx="' + i + ':amount" value="' + (x.amountCents ? (Math.abs(x.amountCents) / 100).toFixed(2) : '') + '" placeholder="0.00" aria-label="Amount"' + dis + '></td>' +
+        '<td class="r">' + amt + '</td>' +
         '<td class="r">' + (ed ? '<button class="fmp1-btn fmp1-btn--quiet" data-esxrm="' + i + '">Remove</button>' : '') + '</td></tr>';
     }).join('');
-    return '<h2 class="fmp1-h es-h">3. Extras and discounts</h2><p class="p2-small fmp1-muted">Anything not on the supplier\'s SKU list: hardware, crown, freight, install, or a sale. Product extras carry sales tax; labor and freight don\'t. A discount comes off the total.</p>' +
-      (rows ? '<div class="fmp1-table-wrap"><table class="fmp1-table p2-table"><thead><tr><th>What</th><th>Kind</th><th class="r">Amount ($)</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="p2-empty">No extras. Most jobs don\'t need any.</p>') +
+    return '<h2 class="fmp1-h es-h">3. Extras and discounts</h2><p class="p2-small fmp1-muted">Anything not on the supplier\'s SKU list: hardware, crown, freight, install, or a sale. Product extras carry sales tax; labor and freight don\'t. A discount comes off the total and lowers the tax. Take it in dollars, or as a percent of the cabinets and product extras.</p>' +
+      (rows ? '<div class="fmp1-table-wrap"><table class="fmp1-table p2-table"><thead><tr><th>What</th><th>Kind</th><th class="r">Amount</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="p2-empty">No extras. Most jobs don\'t need any.</p>') +
       (ed ? '<div class="p2-row p2-wrap">' + PRESETS.map(function (p, i) { return '<button class="fmp1-btn fmp1-btn--quiet" data-esxadd="' + i + '">+ ' + esc(p[0]) + '</button>'; }).join('') + '<button class="fmp1-btn fmp1-btn--quiet" data-esxadd="-1">+ Something else</button></div>' : '');
   }
   /* The price book the review checks against (Company → Price book), or null before the page has loaded. HANDOFF §48. */
@@ -195,7 +214,7 @@
 
     /* totals */
     var sums = t.models.map(function (m) { return m.priced ? '<tr><td>' + esc(m.name) + (m.homes > 1 ? ' × ' + m.homes + ' homes' : '') + '</td><td class="r">' + $f(m.priced.summary.cabinetsCents * m.homes) + '</td><td class="r">' + (m.priced.summary.discountCents ? '−' + $f(m.priced.summary.discountCents * m.homes) : '—') + '</td><td class="r">' + $f(m.priced.summary.laborCents * m.homes) + '</td><td class="r">' + $f(m.priced.summary.gaCents * m.homes) + '</td><td class="r">' + $f(m.taxCents) + '</td><td class="r"><b>' + $f(m.totalCents) + '</b></td></tr>' : ''; }).join('') +
-      t.extras.rows.map(function (x) { return '<tr><td>' + esc(x.label) + ' <span class="p2-small fmp1-faint">' + esc(ES.EXTRA_KINDS[x.kind]) + '</span></td><td class="r" colspan="4">' + $f(x.amountCents) + '</td><td class="r">' + $f(x.taxCents) + '</td><td class="r"><b>' + $f(x.amountCents + x.taxCents) + '</b></td></tr>'; }).join('');
+      t.extras.rows.map(function (x) { return '<tr><td>' + esc(x.docLabel || x.label) + ' <span class="p2-small fmp1-faint">' + esc(ES.EXTRA_KINDS[x.kind]) + '</span></td><td class="r" colspan="4">' + $f(x.amountCents) + '</td><td class="r">' + $f(x.taxCents) + '</td><td class="r"><b>' + $f(x.amountCents + x.taxCents) + '</b></td></tr>'; }).join('');
     var totals = '<h3 class="es-mh">Totals</h3><div class="fmp1-table-wrap"><table class="fmp1-table p2-table"><thead><tr><th></th><th class="r">Cabinets</th><th class="r">Mfr. discount</th><th class="r">Assembly</th><th class="r">G&amp;A</th><th class="r">Tax</th><th class="r">Total</th></tr></thead><tbody>' + sums +
       '<tr class="is-total"><td>Estimate total' + (t.bid ? ' (bid price)' : '') + '</td><td colspan="5"></td><td class="r">' + $f(t.totalCents) + '</td></tr>' +
       '<tr><td>Our cost (after discount)</td><td colspan="5"></td><td class="r">' + $f(t.costCents) + '</td></tr><tr><td>Margin, before tax</td><td colspan="5"></td><td class="r">' + $f(marginCents) + ' · <b>' + pct(r.marginPct) + '</b></td></tr></tbody></table></div>';
@@ -271,7 +290,11 @@
     if (t.hasAttribute('data-esnoteok')) { u.note = null; c.render(); return true; }
     if (d.esaddsku != null && u.note) { var ms = u.note.missing.splice(+d.esaddsku, 1)[0]; u.addForm = { sku: ms.sku, desc: ms.desc, qty: String(ms.qty), cost: '' }; c.render(); return true; }
     if (d.esxadd != null) { var ps = PRESETS[+d.esxadd] || ['', 'product']; save(c, j, null, function (x) { x.extras = (x.extras || []).concat([{ label: ps[0], kind: ps[1], amountCents: 0 }]); }); c.render(); return true; }
-    if (d.esxrm != null) { save(c, j, 'Extra removed from the estimate by ' + c.me().name + '.', function (x) { x.extras.splice(+d.esxrm, 1); }); c.render(); return true; }
+    if (d.esxmode != null && ed) { var mq = d.esxmode.split(':'), mi2 = +mq[0], toPct = mq[1] === 'pct', cur = j.extras[mi2];   // 2.20.2: $ off / % off
+      u.pctMode = u.pctMode || {}; u.pctErr = u.pctErr || {}; delete u.pctErr[mi2];
+      if (cur && (ES.isPct(cur) || !!u.pctMode[mi2]) !== toPct) { u.pctMode[mi2] = toPct; save(c, j, null, function (x) { var xr = x.extras[mi2]; delete xr.pct; xr.amountCents = 0; }); }
+      c.render(); var fi = document.querySelector('[data-esx="' + mi2 + ':' + (toPct ? 'pct' : 'amount') + '"]'); if (fi) fi.focus(); return true; }
+    if (d.esxrm != null) { u.pctMode = {}; u.pctErr = {}; save(c, j, 'Extra removed from the estimate by ' + c.me().name + '.', function (x) { x.extras.splice(+d.esxrm, 1); }); c.render(); return true; }
     if (d.esfixelev && !(j.models || []).some(function (m) { return (m.lines || []).some(function (l) { return String(l.sku).toUpperCase() === d.esfixelev.split(':')[0].toUpperCase(); }); })) {
       var fz = d.esfixelev.split(':'), kn = known(j)[fz[0].toUpperCase()]; u.step = 0; u.addForm = { sku: fz[0], desc: kn ? kn.desc : '', qty: fz[1], cost: kn ? (kn.unitCostCents / 100).toFixed(2) : '' }; c.render(); return true;
     }
@@ -293,6 +316,7 @@
     var el = e.target, d = el.dataset, h = location.hash.replace(/^#\/?/, '').split('/'); if (h[0] !== 'job' || h[2] !== 'estimate') return false;
     var j = c.store.job(decodeURIComponent(h[1] || '')); if (!j) return false; var u = U(c, j);
     if (d.esf) { u[d.esf] = el.value; return true; }
+    if (d.esx && /:pct$/.test(d.esx)) { var li = +d.esx.split(':')[0], lv = document.querySelector('[data-eslive="' + li + '"]'); if (lv && j.extras && j.extras[li]) lv.innerHTML = pctLive(c, j, j.extras[li], li, u, el.value); return true; }   // the dollars, as they type
     if (d.esa && u.addForm) { u.addForm[d.esa] = el.value; if (d.esa === 'sku') { var k = known(j)[String(el.value).trim().toUpperCase()]; if (k) { if (!u.addForm.desc) u.addForm.desc = k.desc || ''; if (!u.addForm.cost) u.addForm.cost = (k.unitCostCents / 100).toFixed(2); var r = document.querySelector('[data-esa="cost"]'); if (r && !r.value) r.value = u.addForm.cost; var dd = document.querySelector('[data-esa="desc"]'); if (dd && !dd.value) dd.value = u.addForm.desc; } } return true; }
     return false;
   }
@@ -309,8 +333,15 @@
         if (d.esp === 'markupPct') x.models.forEach(function (m) { (m.lines || []).forEach(function (l) { if (!l.edited && !l.noCharge && !l.book) l.markupPct = v; }); });
       }); c.render(); return true; }
     if (el.hasAttribute('data-esdate')) { c.store.update(j.jobCode, function (x) { x.deliveryDate = el.value || null; return x; }, 'Delivery / install estimate set to ' + (el.value || 'none') + '.', c.me().name); c.render(); return true; }
+    if (d.esx && /:pct$/.test(d.esx)) { var qi = +d.esx.split(':')[0], raw = String(el.value).trim(), pv = parseFloat(raw.replace(/[%\s]/g, ''));   // 2.20.2: a percent discount
+      u.pctErr = u.pctErr || {}; u.pctMode = u.pctMode || {};
+      if (raw && (isNaN(pv) || pv < 0 || pv > 100)) { u.pctErr[qi] = { v: raw }; c.render(); var bx = document.querySelector('[data-esx="' + qi + ':pct"]'); if (bx) bx.focus(); return true; }
+      delete u.pctErr[qi]; u.pctMode[qi] = true;
+      save(c, j, raw ? 'Discount set to ' + pv + '% by ' + c.me().name + '.' : null, function (x) { var xr = x.extras[qi]; if (raw) xr.pct = pv; else { delete xr.pct; xr.amountCents = 0; } });
+      c.render(); return true; }
     if (d.esx) { var q = d.esx.split(':'), i = +q[0];
-      save(c, j, null, function (x) { var xr = x.extras[i]; if (q[1] === 'amount') { var cc = Math.round(parseFloat(String(el.value).replace(/[$,\s−-]/g, '')) * 100); xr.amountCents = isNaN(cc) ? 0 : (xr.kind === 'discount' ? -cc : cc); } else { xr[q[1]] = el.value; if (q[1] === 'kind') xr.amountCents = el.value === 'discount' ? -Math.abs(xr.amountCents || 0) : Math.abs(xr.amountCents || 0); } });
+      if (q[1] === 'kind' && el.value !== 'discount' && u.pctMode) { delete u.pctMode[i]; if (u.pctErr) delete u.pctErr[i]; }
+      save(c, j, null, function (x) { var xr = x.extras[i]; if (q[1] === 'amount') { var cc = Math.round(parseFloat(String(el.value).replace(/[$,\s−-]/g, '')) * 100); xr.amountCents = isNaN(cc) ? 0 : (xr.kind === 'discount' ? -cc : cc); } else { xr[q[1]] = el.value; if (q[1] === 'kind') { if (el.value !== 'discount') delete xr.pct; xr.amountCents = el.value === 'discount' ? -Math.abs(xr.amountCents || 0) : Math.abs(xr.amountCents || 0); } } });
       c.render(); return true; }
     if (el.hasAttribute('data-espdf') && el.value) {
       var hasLines = (j.models || []).some(function (m) { return (m.lines || []).length; }), pdf = window.P2Flows.samplePdfs().filter(function (x) { return x.id === el.value; })[0];

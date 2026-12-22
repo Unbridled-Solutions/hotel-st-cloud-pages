@@ -39,7 +39,7 @@
   function s2(c, j, P, u) {
     var esc = c.esc, $f = c.money, t = ES.totals(j), st = ES.status(j), a = st.approval;
     var rows = t.models.map(function (m) { return '<li><span>' + esc(m.name) + (m.homes > 1 ? ' × ' + m.homes + ' homes' : '') + ' · ' + m.lines + ' cabinet line' + (m.lines === 1 ? '' : 's') + '</span><b>' + $f(m.totalCents) + '</b></li>'; }).join('') +
-      t.extras.rows.map(function (x) { return '<li><span>' + esc(x.label) + '</span><b>' + $f(x.amountCents + x.taxCents) + '</b></li>'; }).join('');
+      t.extras.rows.map(function (x) { return '<li><span>' + esc(x.docLabel || x.label) + '</span><b>' + $f(x.amountCents + x.taxCents) + '</b></li>'; }).join('');
     var p = j.pricing || {};
     return '<h2 class="fmp1-h cb-h">2. Price and scope</h2><p class="p2-small fmp1-muted">The contract uses the approved estimate. To change a price or a cabinet, change the estimate and approve it again.</p>' +
       '<div class="cb-estimate ' + (st.key === 'approved' ? 'is-ok' : 'is-bad') + '"><div class="p2-between"><b>' + (st.key === 'approved' ? '✓ Approved estimate' : st.key === 'changed' ? 'The estimate changed since it was approved' : 'The estimate isn\'t approved yet') + '</b><b class="cb-total">' + $f(t.totalCents) + '</b></div>' +

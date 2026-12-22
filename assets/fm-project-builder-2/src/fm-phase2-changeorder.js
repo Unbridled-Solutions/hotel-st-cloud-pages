@@ -16,7 +16,7 @@
   else root.FMChangeOrder = factory();
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  var VERSION = '0.5.0-phase2';
+  var VERSION = '0.6.0-phase2';
 
   var REASONS = {
     backorder: 'Backordered item substituted',
@@ -259,13 +259,16 @@
       var pa = price(change.added, labor), pr = price(change.removed, null), a = parts(pa), r = parts(pr), summary = {};
       Object.keys(a).forEach(function (k) { summary[k] = a[k] - r[k]; });
       // other charges or credits (restocking fee, freight, extra labor, a credit): at the amount entered, taxed only if marked taxable
-      var extras = cleanExtras(change.extras), exTax = 0;
+      // a percent discount (2.20.2) comes off the change order's own added cabinets at sell, before assembly, G&A and tax; it lowers the tax
+      var extras = cleanExtras(change.extras), exTax = 0, pctBaseCents = pa ? pa.summary.productCents : 0;
+      extras.forEach(function (x) { if (x.pct != null) { var v = -Math.round(pctBaseCents * x.pct / 100); x.amountCents = v === 0 ? 0 : v; x.baseCents = pctBaseCents; } });
+      extras = extras.filter(function (x) { return x.amountCents !== 0; });
       extras.forEach(function (x) { if (x.taxable) exTax += Math.round(x.amountCents * (settings.taxPct || 0) / 100); });
       summary.otherCents = sum(extras.map(function (x) { return x.amountCents; }));
       summary.taxCents += exTax; summary.totalCents += summary.otherCents + exTax;
       var lines = (pa ? pa.lines.map(function (l) { return { sku: l.sku, desc: l.description, qty: l.qty, unitCostCents: l.unitCostCents, markupPct: l.markupPct, unitCents: l.unitCents, totalCents: l.totalCents }; }) : [])
         .concat(pr ? pr.lines.map(function (l) { return { sku: l.sku, desc: l.description, qty: -l.qty, unitCostCents: l.unitCostCents, markupPct: l.markupPct, unitCents: l.unitCents, totalCents: -l.totalCents, removed: true }; }) : [])
-        .concat(extras.map(function (x) { return { sku: '', desc: x.label + (x.taxable ? ' (taxable)' : ''), qty: 1, unitCents: x.amountCents, totalCents: x.amountCents, extra: true }; }));
+        .concat(extras.map(function (x) { return { sku: '', desc: pctLabel(x) + (x.taxable && x.pct == null ? ' (taxable)' : ''), qty: 1, unitCents: x.amountCents, totalCents: x.amountCents, extra: true }; }));
       return { ok: true, addedCents: a.totalCents, removedCents: r.totalCents, deltaCents: summary.totalCents, lines: lines, summary: summary,
                taxCents: summary.taxCents, costCents: summary.costCents,
                removedCostCents: r.costCents, extras: extras,
@@ -327,9 +330,19 @@
       return { sku: l.sku, desc: l.desc || l.sku, qty: l.qty, unitCostCents: l.unitCostCents == null ? null : l.unitCostCents, claim: l.claim || null, why: l.why || '' };
     });
   }
+  function isPctExtra(x) { return !!x && x.pct != null && x.pct !== '' && !isNaN(+x.pct) && +x.pct > 0; }
   function cleanExtras(list) {
-    return (list || []).filter(function (x) { return x && !blank(x.label) && typeof x.amountCents === 'number' && !isNaN(x.amountCents) && x.amountCents !== 0; })
-      .map(function (x) { return { label: String(x.label).trim(), amountCents: Math.round(x.amountCents), taxable: !!x.taxable }; });
+    return (list || []).filter(function (x) { return x && !blank(x.label) && (isPctExtra(x) || (typeof x.amountCents === 'number' && !isNaN(x.amountCents) && x.amountCents !== 0)); })
+      .map(function (x) {
+        if (isPctExtra(x)) return { label: String(x.label).trim(), pct: Math.min(100, Math.abs(+x.pct)), amountCents: 0, taxable: true, discount: true };
+        return { label: String(x.label).trim(), amountCents: Math.round(x.amountCents), taxable: !!x.taxable };
+      });
+  }
+  /* "Discount (10%)" for a percent line; the label as typed otherwise. */
+  function pctLabel(x) {
+    if (x.pct == null) return x.label;
+    var l = String(x.label || '').trim();
+    return (!l || /^sale or discount$/i.test(l) ? 'Discount' : l) + ' (' + (Math.round(x.pct * 100) / 100) + '%)';
   }
 
   /* What changed between the list as signed and the list now. Quantities only; a line at 0 was removed. */
@@ -534,7 +547,7 @@
     };
   }
 
-  return { VERSION: VERSION, REASONS: REASONS, TYPES: TYPES, CLAIMS: CLAIMS, CHOICES: CHOICES, diffLines: diffLines, swapLine: swapLine, addLine: addLine,
+  return { VERSION: VERSION, pctLabel: pctLabel, REASONS: REASONS, TYPES: TYPES, CLAIMS: CLAIMS, CHOICES: CHOICES, diffLines: diffLines, swapLine: swapLine, addLine: addLine,
            creditsOf: creditsOf, claimPending: claimPending, absorbedFor: absorbedFor, absorbedOnJob: absorbedOnJob, counts: counts, notice: notice,
            recordCredit: recordCredit, withdraw: withdraw, suggest: suggest, CHANGE_REASONS: CHANGE_REASONS, courtesy: courtesy, approve: approve, printed: printed,
            absorbedTotal: absorbedTotal, money: money, mergeLines: mergeLines, parseSkus: parseSkus, colorCheck: colorCheck, splitByColor: splitByColor,

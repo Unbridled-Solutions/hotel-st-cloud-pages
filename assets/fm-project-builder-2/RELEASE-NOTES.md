@@ -1,9 +1,19 @@
 # Project Builder: release notes (new entries)
 
-**New in this package: the Dec 21 · v2.20.1 entry at the top. It follows v2.20.0 (Dec 21), which should already be on the page; if it is not, publish the entries under it too.**
+**New in this package: the Dec 22 · v2.20.2 entry at the top. It follows v2.20.1 (Dec 21), which should already be on the page; if it is not, publish the entries under it too.**
 
 These go **at the top** of https://tools.fremontmakers.com/release-notes, newest first, above the 26 Oct entries. Don't change or remove the older entries. They describe the **new Project Builder at /projectbuilder**: label them that way and publish them when it goes live, or now marked "coming with the new Project Builder" if the owner prefers.
 
+
+## Dec 22, 2026 · v2.20.2 · page fingerprint 7951b8d6…d21c
+**Discounts as a percent**
+- **Estimate, Extras and discounts:** a discount can now be **% off** as well as **$ off**. Pick **% off**, type the percent, and the tool shows the dollars as you type, for example "10% off · −$414.61". The percent comes off the cabinets and product extras, not assembly, freight or tax, and it lowers the sales tax.
+- If the cabinets change, the discount follows them. The estimate, review and summary show "Discount (10%) −$X", and the margin uses the dollars.
+- **Customer estimate:** a new **Extras and discounts** page lists the extras and prints "Discount (10%) −$X". Customers never see cost, markup or margin.
+- **Change orders:** the same **$ off / % off** choice. On a change order the percent comes off the cabinets that change order adds.
+- Dollar discounts work exactly as before, and approved or signed estimates stay locked.
+- Reload the page (close old tabs) to get this.
+- **Kristy:** once it's live, please try a **% off** discount on a test quote and check the dollars and the total.
 
 ## Dec 21, 2026 · v2.20.1 · page fingerprint 7951b8d6…d21c
 **A tidier Project drafts list**

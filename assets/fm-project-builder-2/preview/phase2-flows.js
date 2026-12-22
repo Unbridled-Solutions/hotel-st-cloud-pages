@@ -569,6 +569,7 @@
   }
   /* Work a quote's totals out again from its lines: total (or the agreed bid), tax, cost, invoices and the charge breakdown */
   function reprice(x) {
+    if (window.FMEstimate && window.FMEstimate.syncPct) window.FMEstimate.syncPct(x);   // 2.20.2: a percent discount follows the cabinets
     var itemized = 0, tax = 0, cost = 0;
     x.models.forEach(function (mm) { if (!mm.lines.length) return; var p = priceJobModel(x, mm); if (!p.ok) return; var n = mm.qty || 1; itemized += p.summary.totalCents * n; tax += p.summary.taxCents * n; cost += p.internal.costCents * n; });
     var EX = window.FMEstimate ? window.FMEstimate.extras(x) : null;
@@ -635,6 +636,9 @@
       var meta = { house: m.name + (m.qty > 1 ? ' (× ' + m.qty + ')' : ''), jobCode: j.jobCode, buyer: j.customer, signer: j.contacts.signer, quoteDate: j.quoteDate, deliveryDate: j.deliveryDate, address: j.installAddress, color: COLORS[suffix((m.lines[0] || {}).sku)] || '' };
       out.push(j.bid ? D.renderBidQuoteDoc(p, j.models.length === 1 ? j.bid.bidCents : p.summary.totalCents, meta) : Q.renderHouseQuoteDoc(p, meta));
     });
+    if (!j.bid && !j.grandfathered && window.FMEstimate && D.renderExtrasDoc) {   // 2.20.2: extras and discounts print after the quote pages ("Discount (10%) −$X")
+      var xp = D.renderExtrasDoc(window.FMEstimate.totals(j), { buyer: j.customer, jobCode: j.jobCode, quoteDate: j.quoteDate }); if (xp) out.push(xp);
+    }
     return out;
   }
 
@@ -677,8 +681,27 @@
     if (co.house === EVERY) return 'Every house (' + j.houses.length + ')';
     var h = j.houses.filter(function (x) { return x.jobCode === co.house; })[0]; return h ? h.name : '';
   }
-  function coExtras(f) { return (f.extras || []).map(function (x) { return { label: x.label, amountCents: toCents(x.amount), taxable: !!x.taxable }; }); }
-  function goodExtras(f) { return coExtras(f).filter(function (x) { return String(x.label || '').trim() && x.amountCents && !isNaN(x.amountCents); }); }
+  // 2.20.2: a "Sale or discount" row can be dollars off or a percent of the change order's added cabinets
+  function coPctVal(x) { var n = parseFloat(String(x.pct == null ? '' : x.pct).replace(/[%\s]/g, '')); return isNaN(n) ? NaN : n; }
+  function coExtras(f) { return (f.extras || []).map(function (x) {
+    if (x.discount && x.mode === 'pct') { var p = coPctVal(x); return { label: x.label, pct: p, taxable: true, pctBad: !(p > 0 && p <= 100) }; }
+    var a = toCents(x.amount); if (x.discount && !isNaN(a)) a = -Math.abs(a);
+    return { label: x.label, amountCents: a, taxable: !!x.taxable }; }); }
+  function exOk(x) { return !!String(x.label || '').trim() && (x.pct != null ? !x.pctBad : !!(x.amountCents && !isNaN(x.amountCents))); }
+  function goodExtras(f) { return coExtras(f).filter(exOk).map(function (x) { return x.pct != null ? { label: x.label, pct: x.pct, taxable: true } : x; }); }
+  // the dollars a percent works out to right now: the added cabinets at sell
+  function coPctBase(f) { var d = coDiff(f), t = CO.priceChange({ added: d.added, removed: [], extras: [{ label: 'base', pct: 100 }] }, coSettings(f)); return t.ok && t.extras[0] ? -t.extras[0].amountCents : 0; }
+  // the line under a discount row: "10% off · −$124.05 of $1,240.50 added cabinets …", or what to fix
+  function coPctLive(f, i) {
+    var $f = FM.fmt;
+    var x = f.extras[i]; if (!x || !x.discount) return '';
+    if (x.mode !== 'pct') return '<span class="fmp1-faint">Dollars off the change order. It lowers the tax.</span>';
+    var raw = String(x.pct == null ? '' : x.pct).trim(), p = coPctVal(x), base = coPctBase(f);
+    if (!raw) return '<span class="fmp1-faint">Type the percent, like 10. It comes off the ' + $f(base) + ' of added cabinets.</span>';
+    if (!(p > 0 && p <= 100)) return '<span role="alert" style="color:var(--fmp1-alert-ink)">Enter a percent from 0.01 to 100.</span>';
+    if (!base) return '<span class="fmp1-faint">' + p + '% off · nothing added yet, so this is $0. Add cabinets first.</span>';
+    return p + '% off · <b>−' + $f(Math.round(base * p / 100)) + '</b><br><span class="fmp1-faint">of ' + $f(base) + ' in added cabinets</span>';
+  }
   function coPriced(f) { var d = coDiff(f); return CO.priceChange({ added: d.added, removed: d.removed, extras: goodExtras(f) }, coSettings(f)); }
   function sellChanges(f) { var d = coDiff(f); return !!(d.added.length || d.removed.length || goodExtras(f).length); }
   function needsPricing(f) { return sellChanges(f) || num(f.pricing.asmHours) > 0; }
@@ -774,7 +797,7 @@
     mistake: 'Swap the wrong cabinet for the right one, or Replace one that has to be reordered.',
     other: 'Change cabinets if you need to, or go straight to Other charges or credits (labor, freight, a fee or a credit).'
   };
-  var EXTRA_PRESETS = [['Restocking fee', true], ['Freight', false], ['Extra labor', false], ['Credit', false], ['Other charge', false]];
+  var EXTRA_PRESETS = [['Restocking fee', true], ['Freight', false], ['Extra labor', false], ['Credit', false], ['Sale or discount', true, 'discount'], ['Other charge', false]];
   var CO_TONE = { 'pending approval': 'fmp1-pill--alert', sent: 'fmp1-pill--proposed', withdrawn: '', recorded: 'fmp1-pill--good', approved: 'fmp1-pill--good', signed: 'fmp1-pill--good', invoiced: 'fmp1-pill--good', paid: 'fmp1-pill--good' };
 
   function coCard(c, j, co) {
@@ -870,10 +893,19 @@
       var repl = f.replaced.length ? '<div class="p2-co-sub"><b>Replacements at our cost</b><span class="p2-small fmp1-faint"> · not billed to the customer · ' + $f(replacedCost(f)) + '</span><ul class="p2-list">' + f.replaced.map(function (r, i) {
           return '<li><span><span class="fmp1-code">' + esc(r.sku) + '</span> ×' + r.qty + ' · ' + $f(r.unitCostCents * r.qty) + (r.why ? ' · ' + esc(r.why) : '') + ' · claim: ' + esc(CO.CLAIMS[r.claim] || '') + '</span><button class="fmp1-btn fmp1-btn--quiet" data-corm="replaced:' + i + '">Remove</button></li>'; }).join('') + '</ul></div>' : '';
       var waits = f.waitFor.length ? '<div class="p2-co-sub"><b>Backordered</b><ul class="p2-list">' + f.waitFor.map(function (w, i) { return '<li><span><span class="fmp1-code">' + esc(w.sku) + '</span> ×' + w.qty + (f.newDate ? ' · now expected ' + c.longDate(f.newDate) : '') + '</span><button class="fmp1-btn fmp1-btn--quiet" data-corm="waitFor:' + i + '">Remove</button></li>'; }).join('') + '</ul></div>' : '';
-      var extras = '<div class="p2-co-sub"><b>Other charges or credits</b><span class="p2-small fmp1-faint"> · restocking fee, freight, extra labor, or a credit (enter a credit as a minus amount)</span>' +
+      var extras = '<div class="p2-co-sub"><b>Other charges or credits</b><span class="p2-small fmp1-faint"> · restocking fee, freight, extra labor, a credit (enter it as a minus amount), or a sale or discount in dollars or percent</span>' +
         (f.extras.length ? '<div class="fmp1-table-wrap"><table class="fmp1-table p2-co-extras"><tbody>' + f.extras.map(function (x, i) {
-          return '<tr><td><input class="fmp1-input" data-coex="' + i + ':label" value="' + esc(x.label) + '" aria-label="What it is"></td><td class="r"><input class="fmp1-input p2-amt" inputmode="decimal" data-coex="' + i + ':amount" value="' + esc(x.amount) + '" aria-label="Amount" placeholder="0.00"></td>' +
-            '<td><label class="p2-row p2-small"><input type="checkbox" data-coex="' + i + ':taxable"' + (x.taxable ? ' checked' : '') + '> taxable</label></td><td class="r"><button class="fmp1-btn fmp1-btn--quiet" data-corm="extras:' + i + '">Remove</button></td></tr>'; }).join('') + '</tbody></table></div>' : '') +
+          var amtCell = '<input class="fmp1-input p2-amt" inputmode="decimal" data-coex="' + i + ':amount" value="' + esc(x.amount) + '" aria-label="Amount" placeholder="0.00">';
+          if (x.discount) {
+            var isPct = x.mode === 'pct';
+            amtCell = '<div class="p2-row" style="justify-content:flex-end;gap:6px;flex-wrap:nowrap"><span class="p2-chips" role="group" aria-label="Discount in dollars or percent" style="flex-wrap:nowrap;gap:0">' +
+              '<button class="fmp1-btn" data-coexmode="' + i + ':usd" aria-pressed="' + !isPct + '">$ off</button><button class="fmp1-btn" data-coexmode="' + i + ':pct" aria-pressed="' + isPct + '">% off</button></span>' +
+              (isPct ? '<input class="fmp1-input p2-amt" inputmode="decimal" data-coex="' + i + ':pct" value="' + esc(x.pct || '') + '" aria-label="Percent off" placeholder="10" style="width:4.2em;min-width:0"><span aria-hidden="true">%</span>'
+                     : '<input class="fmp1-input p2-amt" inputmode="decimal" data-coex="' + i + ':amount" value="' + esc(String(x.amount || '').replace(/^-/, '')) + '" aria-label="Dollars off" placeholder="0.00">') + '</div>' +
+              '<div class="p2-small" data-coexlive="' + i + '" aria-live="polite" style="margin-top:4px">' + coPctLive(f, i) + '</div>';
+          }
+          return '<tr><td><input class="fmp1-input" data-coex="' + i + ':label" value="' + esc(x.label) + '" aria-label="What it is"></td><td class="r">' + amtCell + '</td>' +
+            '<td>' + (x.discount ? '<span class="p2-small fmp1-faint">lowers the tax</span>' : '<label class="p2-row p2-small"><input type="checkbox" data-coex="' + i + ':taxable"' + (x.taxable ? ' checked' : '') + '> taxable</label>') + '</td><td class="r"><button class="fmp1-btn fmp1-btn--quiet" data-corm="extras:' + i + '">Remove</button></td></tr>'; }).join('') + '</tbody></table></div>' : '') +
         '<div class="p2-row p2-wrap">' + EXTRA_PRESETS.map(function (p, i) { return '<button class="fmp1-btn fmp1-btn--quiet" data-coexadd="' + i + '">+ ' + p[0] + '</button>'; }).join('') + '</div></div>';
       body = '<p class="p2-note">' + esc(tip) + '</p>' +
         (f.mult > 1 ? '<div class="fmp1-note fmp1-note--info p2-small"><span>Quantities here are <b>per house</b>. The change order covers all ' + f.mult + ' houses, so each line counts ×' + f.mult + ' on the price and the printed change order.</span></div>' : f.house === WHOLE ? '<div class="fmp1-note fmp1-note--info p2-small"><span>New items for the whole order. The houses\' cabinets aren\'t listed because nothing on them changes.</span></div>' : '') +
@@ -925,7 +957,7 @@
         '<li><span>Cabinets</span><b>' + (d.added.length + d.removed.length ? d.removed.map(function (r) { return '−' + esc(r.sku) + ' ×' + r.qty; }).concat(d.added.map(function (a) { return '+' + esc(a.sku) + ' ×' + a.qty; })).join(', ') : 'No change to the order') + '</b></li>' +
         (f.replaced.length ? '<li><span>Replaced at our cost</span><b>' + f.replaced.map(function (r) { return esc(r.sku) + ' ×' + r.qty; }).join(', ') + ' · ' + $f(replacedCost(f)) + '</b></li>' : '') +
         (f.waitFor.length ? '<li><span>Backordered</span><b>' + f.waitFor.map(function (w) { return esc(w.sku) + ' ×' + w.qty; }).join(', ') + '</b></li>' : '') +
-        (goodExtras(f).length ? '<li><span>Other charges or credits</span><b>' + goodExtras(f).map(function (x) { return esc(x.label) + ' ' + $f(x.amountCents); }).join(', ') + '</b></li>' : '') +
+        (goodExtras(f).length ? '<li><span>Other charges or credits</span><b>' + ((coPriced(f) || {}).extras || []).map(function (x) { return esc(CO.pctLabel(x)) + ' ' + $f(x.amountCents); }).join(', ') + '</b></li>' : '') +
         (f.newDate ? '<li><span>Delivery date</span><b>' + c.longDate(j.deliveryDate) + ' → ' + c.longDate(f.newDate) + '</b></li>' : '') +
         (f.choice === 'charge' && f.priced && f.priced.ok && needsPricing(f) ? '<li><span>Priced with</span><b>' + num(f.pricing.markupPct) + '% markup on new lines · ' + num(f.pricing.discountPctOfCost) + '% discount · ' + num(f.pricing.gaPct) + '% G&amp;A · ' + num(f.pricing.taxPct) + '% tax' +
           (f.priced.summary.laborCents ? ' · assembly ' + num(f.pricing.asmHours) + ' h × ' + $f(toCents(f.pricing.asmRate)) : '') + '</b></li>' : '') +
@@ -948,8 +980,8 @@
     }
     if (f.step === 1) {
       if (f.addForm || f.rowForm) e.push('Finish or cancel the open form first.');
-      var bad = coExtras(f).filter(function (x) { return !String(x.label || '').trim() || !x.amountCents || isNaN(x.amountCents); });
-      if (bad.length) e.push('Each other charge or credit needs a name and an amount (or remove it).');
+      var bad = coExtras(f).filter(function (x) { return !exOk(x); });
+      if (bad.length) e.push('Each other charge or credit needs a name and an amount, or a percent from 0.01 to 100 for a % discount (or remove it).');
       if (!d.added.length && !d.removed.length && !f.replaced.length && !goodExtras(f).length && !f.waitFor.length && !f.newDate)
         e.push(f.type === 'backorder' && f.boMode === 'wait' ? 'Click Backordered on at least one cabinet.' : 'Change at least one cabinet (add, remove, swap or replace), or add a charge or credit.');
       if (f.house !== WHOLE && f.house !== EVERY && CO.colorCheck(f.current.filter(function (l) { return l.qty > 0; }), houseSuffix(c, j, f.house)).length && !f.colorOk) e.push('Fix the wrong-color cabinets, or tick "keep anyway".');
@@ -1299,7 +1331,8 @@
         f.rowForm = null; f.errors = []; c.render(); return true;
       }
       if (t.dataset.corm) { var rm = t.dataset.corm.split(':'); f[rm[0]].splice(+rm[1], 1); c.render(); return true; }
-      if (t.dataset.coexadd) { var ps = EXTRA_PRESETS[+t.dataset.coexadd]; f.extras.push({ label: ps[0] === 'Other charge' ? '' : ps[0], amount: ps[0] === 'Credit' ? '-' : '', taxable: ps[1] }); c.render();
+      if (t.dataset.coexmode) { var mm = t.dataset.coexmode.split(":"), mx = f.extras[+mm[0]]; if (mx && mx.mode !== mm[1]) { mx.mode = mm[1]; mx.amount = ""; mx.pct = ""; } c.render(); var fi = document.querySelector("[data-coex=\"" + mm[0] + ":" + (mm[1] === "pct" ? "pct" : "amount") + "\"]"); if (fi) fi.focus(); return true; }
+      if (t.dataset.coexadd) { var ps = EXTRA_PRESETS[+t.dataset.coexadd]; var nx = { label: ps[0] === 'Other charge' ? '' : ps[0], amount: ps[0] === 'Credit' ? '-' : '', taxable: ps[1] }; if (ps[2] === 'discount') { nx.discount = true; nx.mode = 'usd'; } f.extras.push(nx); c.render();
         var ins = document.querySelectorAll('[data-coex$=":' + (ps[0] === 'Other charge' ? 'label' : 'amount') + '"]'); if (ins.length) ins[ins.length - 1].focus(); return true; }
       if (t.hasAttribute('data-coreset')) { f.pricing = coDefaults(j); f.current.forEach(function (x) { if (x.mkEdited) { delete x.mkEdited; var b = f.base.filter(function (y) { return y.sku === x.sku; })[0]; if (b) x.markupPct = b.markupPct; else delete x.markupPct; } }); c.render(); return true; }
       if (t.dataset.cochoice) { f.choice = t.dataset.cochoice; f.errors = []; c.render(); return true; }
@@ -1356,7 +1389,7 @@
     if (el.dataset.cof && c.ui.co) { c.ui.co[el.dataset.cof] = el.value; return; }
     if (el.dataset.coadd && c.ui.co && c.ui.co.addForm) { var AF = c.ui.co.addForm; AF[el.dataset.coadd] = el.value; if (el.dataset.coadd === 'sku') fillFromSku(c, AF, el.value); return; }
     if (el.dataset.corf && c.ui.co && c.ui.co.rowForm) { var R = c.ui.co.rowForm; R[el.dataset.corf] = el.value; if (el.dataset.corf === 'sku') fillFromSku(c, R, el.value); return; }
-    if (el.dataset.coex && c.ui.co) { var ex = el.dataset.coex.split(':'), xr = c.ui.co.extras[+ex[0]]; if (xr) xr[ex[1]] = ex[1] === 'taxable' ? el.checked : el.value; return; }
+    if (el.dataset.coex && c.ui.co) { var ex = el.dataset.coex.split(':'), xr = c.ui.co.extras[+ex[0]]; if (xr) xr[ex[1]] = ex[1] === 'taxable' ? el.checked : el.value; if (xr && xr.discount) { var lv = document.querySelector('[data-coexlive="' + ex[0] + '"]'); if (lv) lv.innerHTML = coPctLive(c.ui.co, +ex[0]); } return; }
     if (el.dataset.cocr && c.ui.coCredit) { c.ui.coCredit[el.dataset.cocr] = el.type === 'checkbox' ? el.checked : el.value; return; }
     if (el.hasAttribute('data-cowdr') && c.ui.coWd) { c.ui.coWd.reason = el.value; return; }
     if (el.dataset.cop && c.ui.co) { c.ui.co.pricing[el.dataset.cop] = el.value; refreshLater(c); return; }

@@ -1,5 +1,5 @@
 /*
- * Project Builder 2.20.1 live boot.
+ * Project Builder 2.20.2 live boot.
  * Canonical URL: /projectbuilder
  * GET ns=fm-quotes only (read-only import). Never POST that namespace.
  * New writes go to GET/POST ns=fm-phase1.
@@ -88,7 +88,7 @@
 
   if (!root) return;
 
-  root.innerHTML = '<div class="fmp1-card p2-pad" style="grid-column:1/-1"><span class="fmp1-eyebrow">Project Builder · v2.20.1</span><p class="fmp1-muted">Reading jobs. Existing records are not reset. The old builder is not being written.</p></div>';
+  root.innerHTML = '<div class="fmp1-card p2-pad" style="grid-column:1/-1"><span class="fmp1-eyebrow">Project Builder · v2.20.2</span><p class="fmp1-muted">Reading jobs. Existing records are not reset. The old builder is not being written.</p></div>';
 
   Promise.all([
     fetch('/api/planner/bundle?ns=fm-quotes', { cache: 'no-store' }).then(function (r) {
@@ -117,12 +117,12 @@
     window.FM_CONFIG.importedAt = isoToday();
     loadScripts([
       BASE + '/preview/phase2-app.js?v=2200',
-      BASE + '/preview/phase2-flows.js?v=2201',
+      BASE + '/preview/phase2-flows.js?v=2202',
       BASE + '/preview/phase2-sign.js?v=2200',
       BASE + '/preview/phase2-requests.js',
-      BASE + '/preview/phase2-estimate.js?v=2200',
+      BASE + '/preview/phase2-estimate.js?v=2202',
       BASE + '/preview/phase2-designs.js?v=2173',
-      BASE + '/preview/phase2-contract.js?v=2200',
+      BASE + '/preview/phase2-contract.js?v=2202',
       BASE + '/preview/phase2-invoicing.js?v=2201',
       BASE + '/preview/phase2-pricebook.js?v=2200',
       BASE + '/preview/phase2-pdf.js?v=pdfparse1',
