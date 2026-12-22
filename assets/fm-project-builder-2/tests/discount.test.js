@@ -129,6 +129,41 @@ test('change order dollar extras are unchanged', function () {
   eq(p.lines.map(function (l) { return l.desc; }), ['Restocking fee (taxable)', 'Credit']);
 });
 
+test('2.20.3: on a one-home quote the discount prints in the quote summary, under Product subtotal, and the page ends on the estimate total', function () {
+  var Q = globalThis.FMQuote || require('../src/fm-phase1-quote.js');
+  var j = job(); j.extras = [pctLine(10)];
+  var t = ES.totals(j), p0 = ES.priceModel(j, j.models[0]), p = Q.withExtras(p0, ES.extras(j));
+  var keys = p.rows.map(function (r) { return r.key; });
+  ok(keys.indexOf('sale0') === keys.indexOf('product') + 1, 'the discount sits right under Product subtotal: ' + keys.join());
+  var d = p.rows[keys.indexOf('sale0')];
+  eq(d.label, 'Discount (10% of product subtotal)'); eq(d.cents, -6765);
+  eq(d.cents, -Math.round(p.rows[keys.indexOf('product')].cents * 10 / 100), 'the percent of the amount printed above it');
+  eq(p.summary.totalCents, t.totalCents, 'the page total is the estimate total');
+  eq(p.rows[p.rows.length - 1].cents, t.totalCents);
+  eq(p.rows.filter(function (r) { return r.key === 'tax'; })[0].cents, t.taxCents, 'the lower tax');
+  ok(/after discount/.test(p.rows.filter(function (r) { return r.key === 'tax'; })[0].label));
+  eq(p.rows.slice(0, -1).filter(function (r) { return r.key !== 'product' && r.key !== 'cabinets' && r.key !== 'discount'; }).reduce(function (s, r) { return s + r.cents; }, p.summary.productCents), t.totalCents, 'the printed rows add up to the total');
+  eq(p0.rows.length, ES.priceModel(j, j.models[0]).rows.length, 'the priced quote is not changed');
+  var html = Q.renderHouseQuoteDoc(p, { house: 'Office kitchen' });
+  ok(/Discount \(10% of product subtotal\)/.test(html) && html.indexOf('67.65') >= 0, 'printed on the quote page');
+  ok(!/markup|margin|our cost/i.test(html), 'nothing internal');
+});
+
+test('2.20.3: dollar discounts and other extras fold in too; no extras leaves the quote exactly as it was', function () {
+  var Q = globalThis.FMQuote || require('../src/fm-phase1-quote.js');
+  var j = job(), p0 = ES.priceModel(j, j.models[0]);
+  eq(JSON.stringify(Q.withExtras(p0, ES.extras(j))), JSON.stringify(p0), 'no extras: unchanged');
+  j.extras = [{ label: 'Crown molding', kind: 'product', amountCents: 10000 }, { label: 'Install', kind: 'labor', amountCents: 20000 }, { label: 'Holiday sale', kind: 'discount', amountCents: -5000 }, pctLine(10)];
+  var t = ES.totals(j), p = Q.withExtras(ES.priceModel(j, j.models[0]), ES.extras(j));
+  eq(p.summary.totalCents, t.totalCents); eq(p.summary.taxCents, t.taxCents);
+  var labels = p.rows.map(function (r) { return r.label; });
+  ok(labels.indexOf('Crown molding') > labels.indexOf('Product subtotal') && labels.indexOf('Holiday sale') > labels.indexOf('Crown molding'), labels.join(' | '));
+  ok(labels.indexOf('Discount (10% of product subtotal and extras)') > 0, labels.join(' | '));
+  ok(labels.indexOf('Install') > labels.indexOf('Assembly labor'), 'labour extras sit with assembly');
+  var sum = p.rows.filter(function (r) { return ['cabinets', 'discount', 'total'].indexOf(r.key) < 0; }).reduce(function (s, r) { return s + r.cents; }, 0);
+  eq(sum, t.totalCents, 'the printed rows add up to the total');
+});
+
 console.log('discount.test.js\n' + results.join('\n'));
 console.log((results.length - failed) + ' passed, ' + failed + ' failed');
 if (isNode && failed) process.exit(1);

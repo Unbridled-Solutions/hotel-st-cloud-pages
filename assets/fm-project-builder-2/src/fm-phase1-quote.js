@@ -30,7 +30,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (FM) {
   'use strict';
 
-  var VERSION = '1.4.3-phase1';
+  var VERSION = '1.5.0-phase1';
 
   /** Round half up to whole cents (inputs are cents, possibly fractional). */
   function rhu(x) { return Math.floor(x + 0.5 + 1e-9); }
@@ -164,6 +164,43 @@
     return out;
   }
 
+  /**
+   * 2.20.3: one home's quote with the estimate's extras and discounts folded into its summary, so the page itself
+   * prints "Discount (5% of product subtotal) −$X" and ends on the estimate total (owner, Dec 22, 2026).
+   * priced: priceHouse() result. ex: FMEstimate.extras(job) = { rows: [{ label, kind, amountCents, taxCents, pct }], amountCents, taxCents }.
+   * The money is FMEstimate's, unchanged: this only decides where it prints. Never mutates its inputs.
+   */
+  function withExtras(priced, ex) {
+    if (!priced || !priced.ok || !ex || !ex.rows || !ex.rows.length) return priced;
+    var s = priced.summary, by = {}, taxPct = priced.internal && priced.internal.rates ? priced.internal.rates.taxPct || 0 : 0;
+    priced.rows.forEach(function (r) { by[r.key] = r; });
+    function kind(k) { return ex.rows.filter(function (r) { return r.kind === k; }); }
+    var prod = kind('product'), disc = kind('discount'), lab = kind('labor'), oth = kind('other');
+    function plain(r, i, k) { return { key: k + i, label: r.label, cents: r.amountCents }; }
+    function discRow(r, i) {
+      var l = String(r.label || '').trim(), name = !l || /^sale or discount$/i.test(l) ? 'Discount' : l;
+      return { key: 'sale' + i, cents: r.amountCents,
+        label: r.pct != null ? name + ' (' + pctLabel(r.pct) + ' of product subtotal' + (prod.length ? ' and extras' : '') + ')' : (r.docLabel || name) };
+    }
+    var tax = s.taxCents + (ex.taxCents || 0), total = s.totalCents + ex.amountCents + (ex.taxCents || 0);
+    var taxedDisc = disc.some(function (r) { return r.taxCents; });
+    var rows = [by.cabinets, by.discount, by.product]
+      .concat(prod.map(function (r, i) { return plain(r, i, 'extra'); }))
+      .concat(disc.map(discRow))
+      .concat([by.labor])
+      .concat(lab.map(function (r, i) { return plain(r, i, 'laborx'); }))
+      .concat([by.ga ? { key: "ga", label: by.ga.label.replace("of product + labor", "of product subtotal + labor"), cents: by.ga.cents } : null])
+      .concat(oth.map(function (r, i) { return plain(r, i, 'other'); }))
+      .concat([tax ? { key: 'tax', label: 'Tax (' + pctLabel(taxPct) + ' of product' + (taxedDisc ? ' after discount' : '') + ')', cents: tax } : null,
+               { key: 'total', label: 'Contracted total', cents: total, total: true }])
+      .filter(Boolean);
+    var sum = {}; Object.keys(s).forEach(function (k) { sum[k] = s[k]; });
+    sum.extrasCents = ex.amountCents; sum.taxCents = tax; sum.totalCents = total;
+    var out = {}; Object.keys(priced).forEach(function (k) { out[k] = priced[k]; });
+    out.rows = rows; out.summary = sum;
+    return out;
+  }
+
   /* ---------- customer document (HTML string, styled by fm-phase1-print.css) ---------- */
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -257,7 +294,7 @@
 
   return {
     VERSION: VERSION, rhu: rhu,
-    priceHouse: priceHouse, verifyPrinted: verifyPrinted, reconcileToSigned: reconcileToSigned,
+    priceHouse: priceHouse, withExtras: withExtras, verifyPrinted: verifyPrinted, reconcileToSigned: reconcileToSigned,
     renderHouseQuoteDoc: renderHouseQuoteDoc, logoHTML: logoHTML,
     inputFromOrderModel: inputFromOrderModel, printedFromOrderModel: printedFromOrderModel
   };

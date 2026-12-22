@@ -631,12 +631,16 @@
   function quotesFor(j) {
     if (!j.models) return [];
     var pr = j.pricing, out = [];
+    /* 2.20.3: on a one-home quote the extras and discounts print in the quote's own summary ("Discount (5% of product subtotal) −$X"),
+       so the page ends on the estimate total. Several models or homes keep the separate Extras and discounts page (the discount is job-wide). */
+    var canFold = !j.bid && !j.grandfathered && window.FMEstimate && Q.withExtras, folded = canFold && j.models.length === 1 && (j.models[0].qty || 1) === 1;
     j.models.forEach(function (m) {
       var p = priceJobModel(j, m);
+      if (folded && p.ok) p = Q.withExtras(p, window.FMEstimate.extras(j));
       var meta = { house: m.name + (m.qty > 1 ? ' (× ' + m.qty + ')' : ''), jobCode: j.jobCode, buyer: j.customer, signer: j.contacts.signer, quoteDate: j.quoteDate, deliveryDate: j.deliveryDate, address: j.installAddress, color: COLORS[suffix((m.lines[0] || {}).sku)] || '' };
       out.push(j.bid ? D.renderBidQuoteDoc(p, j.models.length === 1 ? j.bid.bidCents : p.summary.totalCents, meta) : Q.renderHouseQuoteDoc(p, meta));
     });
-    if (!j.bid && !j.grandfathered && window.FMEstimate && D.renderExtrasDoc) {   // 2.20.2: extras and discounts print after the quote pages ("Discount (10%) −$X")
+    if (!folded && !j.bid && !j.grandfathered && window.FMEstimate && D.renderExtrasDoc) {   // 2.20.2: extras and discounts print after the quote pages ("Discount (10%) −$X")
       var xp = D.renderExtrasDoc(window.FMEstimate.totals(j), { buyer: j.customer, jobCode: j.jobCode, quoteDate: j.quoteDate }); if (xp) out.push(xp);
     }
     return out;

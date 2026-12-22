@@ -1,9 +1,18 @@
 # Project Builder: release notes (new entries)
 
-**New in this package: the Dec 22 · v2.20.2 entry at the top. It follows v2.20.1 (Dec 21), which should already be on the page; if it is not, publish the entries under it too.**
+**New in this package: the Dec 22 · v2.20.3 entry at the top. It follows v2.20.2 (Dec 22), which should already be on the page; if it is not, publish the entries under it too.**
 
 These go **at the top** of https://tools.fremontmakers.com/release-notes, newest first, above the 26 Oct entries. Don't change or remove the older entries. They describe the **new Project Builder at /projectbuilder**: label them that way and publish them when it goes live, or now marked "coming with the new Project Builder" if the owner prefers.
 
+
+## Dec 22, 2026 · v2.20.3 · page fingerprint 7951b8d6…d21c
+**The discount now prints on the quote itself**
+- **Customer estimate:** on a quote for one home, a discount now prints right on the quote page, under **Product subtotal**, for example "Discount (5% of product subtotal) −$245.98". The page ends on the same total as the estimate.
+- Before this, the quote page left the discount off and showed a total without it; the discount was only on a second page. If you printed or sent a customer estimate with a discount on Dec 22, open **Customer estimate** again and send the new one.
+- Hardware, crown, freight and install added on **Extras and discounts** print in that same summary, so a one-home quote is one page.
+- Quotes with several models or several homes still get the separate **Extras and discounts** page.
+- No amounts changed: estimate totals, tax, contracts and invoices are the same as before.
+- Reload the page (close old tabs) to get this.
 
 ## Dec 22, 2026 · v2.20.2 · page fingerprint 7951b8d6…d21c
 **Discounts as a percent**
