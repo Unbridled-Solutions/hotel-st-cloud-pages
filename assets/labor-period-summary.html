@@ -149,10 +149,6 @@ th.grp a:hover { text-decoration: underline; color: #e8d5a8; }
 </div>
 <div class="tabs" id="tabs">
   <button type="button" class="tab active" data-tab="summary" onclick="setTab('summary')">Summary</button>
-  <button type="button" class="tab" data-tab="fph" onclick="setTab('fph')">Fremont Public House</button>
-  <button type="button" class="tab" data-tab="fp" onclick="setTab('fp')">Fremont Provisions</button>
-  <button type="button" class="tab" data-tab="hsc" onclick="setTab('hsc')">Hotel</button>
-  <button type="button" class="tab" data-tab="socc" onclick="setTab('socc')">Standard Oil</button>
 </div>
 <div class="wrap">
   <p class="note" id="note"></p>
@@ -978,15 +974,10 @@ function render() {
   document.getElementById('rangeLbl').textContent = first ? `${first.getMonth()+1}/${first.getDate()} – ${last.getMonth()+1}/${last.getDate()}` : '';
   document.getElementById('taxChip').textContent = `Tax ${Math.round(taxRate(viewPeriod)*100)}%`;
   document.querySelectorAll('#tabs .tab').forEach(btn => {
-    btn.classList.toggle('active', btn.getAttribute('data-tab') === viewTab);
+    btn.classList.toggle('active', btn.getAttribute('data-tab') === 'summary');
   });
-  if (viewTab === 'summary') {
-    renderSummary();
-    return;
-  }
-  const o = OUTLETS.find(x => x.id === viewTab);
-  if (o) renderOutlet(o);
-  else renderSummary();
+  viewTab = 'summary';
+  renderSummary();
 }
 
 async function refreshLive() {
