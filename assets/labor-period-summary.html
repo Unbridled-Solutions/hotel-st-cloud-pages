@@ -1,55 +1,81 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
 <title>Period Labor and Supply Summary — Unbridled Hospitality</title>
 <style>
-:root {
+:root, html[data-theme="dark"] {
   --bg: #0f1923; --navy: #1a2e3b; --navy2: #162636; --card: #162433;
   --gold: #c9aa7c; --blue: #5a8ba7; --text: #e8e0d4; --muted: #8a9aaa;
   --border: rgba(90,139,167,0.22); --green: #4caf7d; --red: #e05a5a;
   --orange: #f97316;
+  --header-bg: linear-gradient(135deg, #1a2e3b 0%, #0f1923 100%);
+  --tabs-bg: #0d1620; --th-bg: #0d1620; --sticky-bg: #0d1620;
+  --week-tot: #4a5560; --week-tot-fg: #e8e0d4;
+  --forecast-bg: #1c3344; --forecast-fg: #b7d0de; --forecast-sticky: #d5e6ef;
+  --vs-bg: #15222c; --total-bg: #0d1620; --grain-on: #0f1923;
+}
+html[data-theme="paper"] {
+  --bg: #f3efe6; --navy: #efe8dc; --navy2: #ddd6c8; --card: #fbf6f0;
+  --gold: #a8883a; --blue: #3d6a86; --text: #1b2744; --muted: #6a655c;
+  --border: #ddd6c8; --green: #2f7a4a; --red: #c44027;
+  --orange: #c05621;
+  --header-bg: #efe8dc; --tabs-bg: #efe8dc; --th-bg: #efe8dc; --sticky-bg: #f3efe6;
+  --week-tot: #ddd6c8; --week-tot-fg: #1b2744;
+  --forecast-bg: #e8dfc8; --forecast-fg: #1b2744; --forecast-sticky: #1b2744;
+  --vs-bg: #efe8dc; --total-bg: #e4dcc8; --grain-on: #1b2744;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; min-height: 100vh; }
-.header { background: linear-gradient(135deg, var(--navy) 0%, #0f1923 100%); border-bottom: 2px solid var(--gold); padding: 16px 22px 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.header { background: var(--header-bg); border-bottom: 2px solid var(--gold); padding: 16px 22px 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 .eyebrow { font-size: 10px; letter-spacing: 3px; text-transform: uppercase; color: var(--gold); margin-bottom: 3px; }
-h1 { font-size: 20px; font-weight: 700; }
+h1 { font-size: 20px; font-weight: 700; text-wrap: balance; }
 .hdr-right { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.hdr-btn { background: var(--card); border: 1px solid var(--border); color: var(--muted); border-radius: 6px; font-size: 11px; padding: 7px 14px; cursor: pointer; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+.hdr-btn { background: var(--card); border: 1px solid var(--border); color: var(--muted); border-radius: 6px; font-size: 11px; padding: 7px 14px; cursor: pointer; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; min-height: 40px; transform: scale(1); transition-property: transform, opacity, background-color, color, border-color; transition-duration: 120ms; transition-timing-function: cubic-bezier(0.2, 0, 0, 1); }
 .hdr-btn:hover { border-color: var(--gold); color: var(--gold); }
+.hdr-btn:active { transform: scale(0.96); }
+.hdr-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .hdr-btn, .year-tab, .tab, .week-nav-btn, .grain button { transition: none; } .hdr-btn:active, .year-tab:active { transform: none; } }
 .week-nav { background: var(--navy); border-bottom: 1px solid var(--border); padding: 9px 22px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .week-nav label { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
-.week-nav-btn { background: var(--card); border: 1px solid var(--border); color: var(--gold); border-radius: 5px; font-size: 18px; font-weight: 700; padding: 2px 10px; cursor: pointer; }
+.week-nav-btn { background: var(--card); border: 1px solid var(--border); color: var(--gold); border-radius: 5px; font-size: 18px; font-weight: 700; padding: 2px 10px; cursor: pointer; min-width: 40px; min-height: 40px; }
 .period-chip { background: rgba(90,139,167,0.15); border: 1px solid rgba(90,139,167,0.4); color: var(--blue); border-radius: 5px; font-size: 11px; font-weight: 700; padding: 3px 10px; }
 .tax-chip { background: rgba(201,170,124,0.1); border: 1px solid rgba(201,170,124,0.3); color: var(--gold); border-radius: 5px; font-size: 11px; font-weight: 700; padding: 3px 10px; }
 .range { font-size: 13px; color: var(--gold); font-weight: 600; }
 .grain { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-.grain button { background: var(--card); border: none; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; padding: 6px 14px; cursor: pointer; }
-.grain button.active { background: var(--gold); color: #0f1923; }
+.grain button { background: var(--card); border: none; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; padding: 6px 14px; cursor: pointer; min-height: 40px; }
+.grain button.active { background: var(--gold); color: var(--grain-on); }
 .period-sel { background: var(--card); border: 1px solid var(--border); color: var(--text); border-radius: 5px; font-size: 12px; font-weight: 600; padding: 5px 8px; }
-.tabs { display: flex; gap: 0; padding: 0 22px; background: #0d1620; border-bottom: 1px solid var(--border); overflow-x: auto; }
-.tab { background: transparent; border: none; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; padding: 12px 16px; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+.year-tabs { display: flex; gap: 0; padding: 0 22px; background: var(--tabs-bg); border-bottom: 1px solid var(--border); }
+.year-tab { background: var(--card); border: none; border-bottom: 3px solid transparent; color: var(--muted); font-size: 13px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; padding: 10px 22px; cursor: pointer; min-height: 44px; transform: scale(1); transition-property: transform, background-color, color, border-color; transition-duration: 120ms; }
+.year-tab:active { transform: scale(0.96); }
+.year-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.year-tab.active { color: var(--gold); border-bottom-color: var(--gold); }
+.year-tab[data-year="2026"].active { background: #0d1620; color: #c9aa7c; }
+.year-tab[data-year="2027"] { background: #f3efe6; color: #6a655c; }
+.year-tab[data-year="2027"].active { background: #f3efe6; color: #a8883a; border-bottom-color: #a8883a; }
+.tabs { display: flex; gap: 0; padding: 0 22px; background: var(--tabs-bg); border-bottom: 1px solid var(--border); overflow-x: auto; }
+.tab { background: transparent; border: none; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; padding: 12px 16px; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; min-height: 44px; }
 .tab.active { color: var(--gold); border-bottom-color: var(--gold); }
 .wrap { padding: 12px 10px 72px; max-width: none; margin: 0 auto; }
 .note { font-size: 12px; color: var(--muted); margin-bottom: 14px; line-height: 1.5; }
 .note a { color: var(--blue); }
 .grid { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 11px; }
-th { background: #0d1620; color: var(--blue); font-size: 11px; letter-spacing: 0.8px; text-transform: uppercase; text-align: center; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+th { background: var(--th-bg); color: var(--blue); font-size: 11px; letter-spacing: 0.8px; text-transform: uppercase; text-align: center; padding: 6px 4px; border-bottom: 1px solid var(--border); }
 th.left { text-align: center; }
-td { padding: 4px 4px; text-align: right; border-bottom: 1px solid rgba(90,139,167,0.12); color: var(--text); background: var(--card); }
-td.left { text-align: left; color: var(--white, #f5f5f5); font-weight: 600; }
-tr.total td { background: #0d1620; color: var(--gold); font-weight: 700; border-top: 1px solid var(--gold); }
-tr.forecast td { background: #1c3344; color: #b7d0de; font-weight: 700; border-top: 1px solid rgba(90,139,167,0.55); }
-tr.forecast td.sticky { background: #1c3344; color: #d5e6ef; border-right: 3px solid #c9aa7c; }
-tr.vs td { background: #15222c; color: var(--text); font-weight: 700; padding-top: 10px; padding-bottom: 14px; line-height: 1.4; }
-tr.vs td.sticky { background: #15222c; border-right: 3px solid #c9aa7c; }
+td { padding: 4px 4px; text-align: right; border-bottom: 1px solid var(--border); color: var(--text); background: var(--card); font-variant-numeric: tabular-nums; }
+td.left { text-align: left; color: var(--text); font-weight: 600; }
+tr.total td { background: var(--total-bg); color: var(--gold); font-weight: 700; border-top: 1px solid var(--gold); }
+tr.forecast td { background: var(--forecast-bg); color: var(--forecast-fg); font-weight: 700; border-top: 1px solid var(--border); }
+tr.forecast td.sticky { background: var(--forecast-bg); color: var(--forecast-sticky); border-right: 3px solid #c9aa7c; }
+tr.vs td { background: var(--vs-bg); color: var(--text); font-weight: 700; padding-top: 10px; padding-bottom: 14px; line-height: 1.4; }
+tr.vs td.sticky { background: var(--vs-bg); border-right: 3px solid #c9aa7c; }
 tr.blank td { color: var(--muted); font-style: italic; }
-tr.week-tot td { background: #4a5560; color: #e8e0d4; font-weight: 700; border-top: 1px solid rgba(138,154,170,0.45); border-bottom: 1px solid rgba(138,154,170,0.45); }
-tr.week-tot td.sticky { background: #4a5560; color: #e8e0d4; border-right: 3px solid #c9aa7c; }
+tr.week-tot td { background: var(--week-tot); color: var(--week-tot-fg); font-weight: 700; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+tr.week-tot td.sticky { background: var(--week-tot); color: var(--week-tot-fg); border-right: 3px solid #c9aa7c; }
 tr.week-tot .pct-hi { color: var(--red); }
 tr.week-tot .pct-ok { color: var(--green); }
 th.grp { text-align: center; color: var(--gold); letter-spacing: 1px; border-left: 3px solid #c9aa7c; border-bottom: 2px solid #c9aa7c; font-size: 11px; }
@@ -58,7 +84,7 @@ th.sub { font-size: 11px; letter-spacing: 0.4px; text-align: center; }
 th.split, td.split { border-left: 3px solid #c9aa7c; }
 th.supply, td.supply { border-left: 3px solid #c9aa7c; border-right: 3px solid #c9aa7c; text-align: center; }
 td.supply { text-align: right; }
-td.sticky, th.sticky { position: sticky; left: 0; z-index: 3; background: #0d1620; min-width: 108px; border-right: 3px solid #c9aa7c; }
+td.sticky, th.sticky { position: sticky; left: 0; z-index: 3; background: var(--sticky-bg); min-width: 108px; border-right: 3px solid #c9aa7c; }
 .sheet { min-width: 0; width: 100%; font-size: 11px; table-layout: auto; }
 .sheet th, .sheet td { padding: 4px 3px; white-space: nowrap; }
 .food-in { width: 52px; background: transparent; border: none; border-bottom: 1px solid rgba(201,170,124,0.35); color: inherit; font-size: 11px; font-weight: 700; text-align: right; outline: none; }
@@ -70,7 +96,7 @@ td.sticky, th.sticky { position: sticky; left: 0; z-index: 3; background: #0d162
 .hero { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0 0 16px; }
 .hero-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
 .hero-lbl { font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
-.hero-val { font-size: 20px; font-weight: 700; color: var(--gold); }
+.hero-val { font-size: 20px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
 .hero-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
 .outlet-link { font-size: 11px; color: var(--blue); text-decoration: none; }
 .outlet-link:hover { color: var(--gold); }
@@ -85,7 +111,7 @@ th.grp a:hover { text-decoration: underline; color: #e8d5a8; }
 .log-empty { color: var(--muted); font-style: italic; font-size: 12px; }
 @media (max-width: 800px) { .hero { grid-template-columns: 1fr 1fr; } .log-row { grid-template-columns: 1fr; gap: 2px; } }
 @media print {
-  .tabs, .hdr-btn, .week-nav-btn { display: none; }
+  .tabs, .year-tabs, .hdr-btn, .week-nav-btn { display: none; }
   body { background: white; color: #111; }
   td, th { background: white; color: #111; }
 }
@@ -117,6 +143,10 @@ th.grp a:hover { text-decoration: underline; color: #e8d5a8; }
   <span class="range" id="rangeLbl"></span>
   <span class="tax-chip" id="taxChip"></span>
 </div>
+<div class="year-tabs" id="yearTabs">
+  <button type="button" class="year-tab active" data-year="2026" onclick="setYear(2026)">2026</button>
+  <button type="button" class="year-tab" data-year="2027" onclick="setYear(2027)">2027</button>
+</div>
 <div class="tabs" id="tabs">
   <button type="button" class="tab active" data-tab="summary" onclick="setTab('summary')">Summary</button>
   <button type="button" class="tab" data-tab="fph" onclick="setTab('fph')">Fremont Public House</button>
@@ -126,6 +156,7 @@ th.grp a:hover { text-decoration: underline; color: #e8d5a8; }
 </div>
 <div class="wrap">
   <p class="note" id="note"></p>
+  <p class="note" id="giftNote" style="margin-top:-8px"></p>
   <div class="hero" id="hero"></div>
   <div class="grid"><table id="grid"></table></div>
 </div>
@@ -148,6 +179,7 @@ let viewPeriod = null;
 let viewYear = 2026;
 let viewGrain = 'daily';
 let viewTab = 'summary';
+let giftPtd = null;
 const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const FOOD_NS = 'uhg-food';
 const FC_NS = 'uhg-forecast';
@@ -215,29 +247,25 @@ async function flushLog() {
 }
 function unwrapFood(data) {
   if (!data || typeof data !== 'object') return {};
-  // Separate daily keys (YYYY-MM-DD where day != Monday) from weekly Monday keys
   const weekly = {};
   const daily = {};
   if (data.weeks && typeof data.weeks === 'object') {
     Object.assign(weekly, data.weeks);
-  } else {
-    Object.keys(data).forEach(k => {
-      if (RESERVED[k]) return;
-      // If key is a date, check if it's a Monday (day-of-week 1) or daily
-      const d = new Date(k + 'T00:00:00Z');
-      if (!isNaN(d)) {
-        if (d.getUTCDay() === 1) weekly[k] = data[k]; // Monday = weekly
-        else daily[k] = data[k];                        // other days = daily
-      } else {
-        weekly[k] = data[k]; // non-date keys stay in weekly for backward compat
-      }
-    });
   }
-  // Also scan for explicit daily keys (YYYY-MM-DD with non-Monday day)
+  if (data.days && typeof data.days === 'object') {
+    Object.assign(daily, data.days);
+  }
+  // Daily rows live only in `days`. Leftover top-level non-Monday keys are
+  // old invoice pulls; promoting them made a 1–2 day week replace the
+  // MarginEdge Mon–Sun P&L (Stan, P12/P13 Dec 2026).
   Object.keys(data).forEach(k => {
-    if (RESERVED[k] || k === 'weeks') return;
+    if (RESERVED[k] || k === 'weeks' || k === 'days' || k === 'success' || k === 'data' || k === 'saved_at') return;
     const d = new Date(k + 'T00:00:00Z');
-    if (!isNaN(d) && d.getUTCDay() !== 1) daily[k] = data[k];
+    if (!isNaN(d) && k.length === 10) {
+      if (d.getUTCDay() === 1) {
+        if (weekly[k] == null) weekly[k] = data[k];
+      }
+    }
   });
   foodByDay = daily;
   return weekly;
@@ -336,10 +364,22 @@ function foodEntry(mondayYmd) {
 async function saveFood() {
   return enqueue(async () => {
     try {
-      const remote = unwrapFood(await kvGet(FOOD_NS));
-      const merged = Object.assign({}, remote, foodByWeek);
-      await kvPut(FOOD_NS, merged);
-      foodByWeek = merged;
+      const remoteFull = await kvGet(FOOD_NS);
+      unwrapFood(remoteFull); // sets foodByDay from remote days + leftover date keys
+      const remoteWeekly = {};
+      Object.keys(remoteFull || {}).forEach(k => {
+        if (RESERVED[k] || k === 'weeks' || k === 'days' || k === 'success' || k === 'data' || k === 'saved_at') return;
+        const d = new Date(k + 'T00:00:00Z');
+        if (!isNaN(d) && k.length === 10 && d.getUTCDay() === 1) remoteWeekly[k] = remoteFull[k];
+      });
+      if (remoteFull.weeks && typeof remoteFull.weeks === 'object') Object.assign(remoteWeekly, remoteFull.weeks);
+      const weekly = Object.assign({}, remoteWeekly, foodByWeek);
+      const payload = Object.assign({}, remoteFull, weekly);
+      payload.days = Object.assign({}, (remoteFull.days && typeof remoteFull.days === 'object') ? remoteFull.days : {}, foodByDay);
+      delete payload.success;
+      delete payload.data;
+      await kvPut(FOOD_NS, payload);
+      foodByWeek = weekly;
       await flushLog();
     } catch (e) {}
   });
@@ -366,14 +406,14 @@ function foodBlock(fpFood, hscFood, fpRev, hscRev, allRev, allLab, opts) {
   const prime = allRev > 0 && (allLab || total) ? (allLab + total) / allRev : null;
   const cls = (p, hi) => (p != null && p > hi) ? 'pct-hi' : (p == null ? '' : 'pct-ok');
   const fpCell = opts && opts.forecast
-    ? money(fpFood)
-    : opts && opts.input ? foodInput(opts.key, 'fp', fpFood) : money(fpFood);
+    ? moneyExact(fpFood)
+    : opts && opts.input ? foodInput(opts.key, 'fp', fpFood) : moneyExact(fpFood);
   const hscCell = opts && opts.forecast
-    ? money(hscFood)
-    : opts && opts.input ? foodInput(opts.key, 'hsc', hscFood) : money(hscFood);
+    ? moneyExact(hscFood)
+    : opts && opts.input ? foodInput(opts.key, 'hsc', hscFood) : moneyExact(hscFood);
   return `<td class="split">${fpCell}</td><td class="${cls(fpPct,0.35)}">${pct(fpPct)}</td>`
     + `<td>${hscCell}</td><td class="${cls(hscPct,0.35)}">${pct(hscPct)}</td>`
-    + `<td class="split">${money(total)}</td><td class="${cls(totPct,0.35)}">${pct(totPct)}</td>`
+    + `<td class="split">${moneyExact(total)}</td><td class="${cls(totPct,0.35)}">${pct(totPct)}</td>`
     + `<td class="split ${cls(prime,0.70)}">${pct(prime)}</td>`
     + supplyCell(opts && opts.supplies, opts);
 }
@@ -381,7 +421,7 @@ function supplyCell(n, opts) {
   const v = n || 0;
   if (opts && opts.forecast) return `<td class="supply">${fcInput('supplies', 'amt', v)}</td>`;
   if (opts && opts.input) return `<td class="supply">${foodInput(opts.key, 'supplies', v)}</td>`;
-  return `<td class="supply">${money(v)}</td>`;
+  return `<td class="supply">${moneyExact(v)}</td>`;
 }
 
 function getISOWeek(date) {
@@ -414,6 +454,11 @@ function money(n) {
   if (n == null || n === '' || !isFinite(n)) return '—';
   const ceiled = Math.ceil(n);
   return '$' + ceiled.toLocaleString();
+}
+function moneyExact(n) {
+  if (n == null || n === '' || !isFinite(n)) return '—';
+  const v = Math.round(Number(n) * 100) / 100;
+  return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 function pct(n) {
   if (n == null || !isFinite(n)) return '—';
@@ -450,18 +495,35 @@ function sumArr(a) {
   return s;
 }
 
+// Locked Monday calendar (Dec 2026): 13 x 4 weeks. 2027 P1 = Mon 12/28/2026.
+// Do not use ISO week of 12/28 (that is 2026-W53 / a fake Period 14).
+const FY_P1_MONDAY = {
+  2025: '2024-12-30',
+  2026: '2025-12-29',
+  2027: '2026-12-28',
+  2028: '2027-12-27'
+};
+function parseYmdLocal(str) {
+  const parts = String(str).split('-');
+  return new Date(parseInt(parts[0],10), parseInt(parts[1],10)-1, parseInt(parts[2],10));
+}
 function weeksInPeriod(year, period) {
-  const weeks = [];
-  let d = new Date(year, 0, 4);
-  d = mondayOf(d);
-  for (let i = 0; i < 60; i++) {
-    const isoY = yearOfISO(d);
-    const p = periodOf(d);
-    if (isoY === year && p === period) weeks.push(new Date(d));
-    if (isoY > year || (isoY === year && p > period && weeks.length)) break;
-    d = addDays(d, 7);
+  const startStr = FY_P1_MONDAY[year];
+  if (!startStr) {
+    const weeks = [];
+    let d = mondayOf(new Date(year, 0, 4));
+    for (let i = 0; i < 60; i++) {
+      const isoY = yearOfISO(d);
+      const per = periodOf(d);
+      if (isoY === year && per === period) weeks.push(new Date(d));
+      if (isoY > year || (isoY === year && per > period && weeks.length)) break;
+      d = addDays(d, 7);
+    }
+    return weeks;
   }
-  return weeks;
+  const p1 = parseYmdLocal(startStr);
+  const first = addDays(p1, (period - 1) * 28);
+  return [0,1,2,3].map(i => addDays(first, i * 7));
 }
 
 function weekFromBundle(bundle, prefix, mondayStr) {
@@ -564,20 +626,27 @@ function rollPeriod(outlet, year, period, bundle) {
 }
 
 function currentPeriodInfo() {
-  const today = new Date();
+  const today = mondayOf(new Date());
+  const years = Object.keys(FY_P1_MONDAY).map(Number).sort();
+  for (const year of years) {
+    for (let p = 1; p <= 13; p++) {
+      const weeks = weeksInPeriod(year, p);
+      if (!weeks.length) continue;
+      const start = weeks[0];
+      const end = addDays(weeks[weeks.length - 1], 6);
+      if (today >= start && today <= end) return { year, period: p };
+    }
+  }
   return { year: yearOfISO(today), period: periodOf(mondayOf(today)) };
 }
 
 function fillPeriodSelect() {
   const sel = document.getElementById('periodSel');
   if (!sel) return;
-  const years = [viewYear - 1, viewYear, viewYear + 1].filter((y, i, a) => a.indexOf(y) === i);
   const opts = [];
-  years.forEach(y => {
-    for (let p = 1; p <= 13; p++) {
-      opts.push(`<option value="${y}-${p}" ${y===viewYear && p===viewPeriod ? 'selected' : ''}>P${p} · ${y}</option>`);
-    }
-  });
+  for (let p = 1; p <= 13; p++) {
+    opts.push(`<option value="${viewYear}-${p}" ${p===viewPeriod ? 'selected' : ''}>P${p} · ${viewYear}</option>`);
+  }
   sel.innerHTML = opts.join('');
 }
 
@@ -590,6 +659,20 @@ function onPeriodSelect() {
 
 function setTab(id) {
   viewTab = id || 'summary';
+  render();
+}
+function applyYearTheme() {
+  document.documentElement.setAttribute('data-theme', viewYear >= 2027 ? 'paper' : 'dark');
+  document.querySelectorAll('#yearTabs .year-tab').forEach(btn => {
+    btn.classList.toggle('active', parseInt(btn.getAttribute('data-year'), 10) === viewYear);
+  });
+}
+function setYear(y) {
+  const year = parseInt(y, 10);
+  if (!year) return;
+  viewYear = year;
+  if (viewPeriod < 1 || viewPeriod > 13) viewPeriod = 1;
+  applyYearTheme();
   render();
 }
 
@@ -730,6 +813,15 @@ function renderSummary() {
     <div class="hero-card"><div class="hero-lbl">Blended labor %</div><div class="hero-val">${pct(grandRev ? grandLab / grandRev : null)}</div><div class="hero-sub">This period only · UHG labor ÷ UHG revenue. Not an hourly wage.</div></div>
     <div class="hero-card"><div class="hero-lbl">Tax this period</div><div class="hero-val">${Math.round(taxRate(viewPeriod)*100)}%</div><div class="hero-sub">On hourly + management</div></div>`;
   document.getElementById('note').textContent = 'Restaurant revenue is posted actuals when a day is in; otherwise Forecast Revenue from the weekly planner. Hotel is Cloudbeds booked rooms, not amortized. Click an outlet name for its labor tracker. Click Supplies for the supply planner. Food $ is MarginEdge COGS: Food + Beer + Wine + Liquor + N/A Bev. FP % = FP food / FP F&B. HSC % = HSC food / (1887 + Standard Oil). Food % excludes Hotel St. Cloud room revenue. Prime is (labor + food) / all revenue.';
+  const gn = document.getElementById('giftNote');
+  if (gn) {
+    const g = giftPtd;
+    if (g && g.period === (viewYear + '-P' + viewPeriod) && g.dollars != null) {
+      gn.textContent = 'Hotel gift cards this period: ' + money(g.dollars) + ' (' + (g.count || 0) + ' sold). Stripe cash in when bought. Not in hotel room $ above. Not dining Toast cards.';
+    } else {
+      gn.textContent = 'Hotel gift cards this period: no PTD file yet (7am job writes ns=hsc-gift-ptd). Stripe cash in, not room $.';
+    }
+  }
 
   const grp = outlets.map((o, i) => {
     const span = o.events ? 6 : (o.hotel ? 6 : 5);
@@ -756,6 +848,7 @@ function renderSummary() {
   weeks.forEach((monday, wi) => {
     const weekAcc = outlets.map(() => ({ restRev:0, evt:0, totalRev:0, hrly:0, mgmt:0, tax:0, labor:0, occSum:0, occN:0, has:false }));
     let weekCombRev = 0, weekCombLab = 0;
+    let weekFpFood = 0, weekHscFood = 0, weekSupplies = 0, weekDaysPosted = 0;
     for (let di = 0; di < 7; di++) {
       const date = addDays(monday, di);
       let row = `<tr><td class="left sticky">${fmtDay(date)}</td>`;
@@ -781,12 +874,18 @@ function renderSummary() {
       const fpDayIdx = outlets.findIndex(o => o.id === 'fp');
       const dFpRev = fpDayIdx >= 0 ? (() => { const wd = rollDay(outlets[fpDayIdx], monday, di, bundles[outlets[fpDayIdx].ns] || {}); return wd.totalRev; })() : 0;
       const dHscRev = outlets.reduce((s, o) => s + ((o.id !== 'fp' && !o.hotel) ? rollDay(o, monday, di, bundles[o.ns] || {}).totalRev : 0), 0);
-      const hasDayFood = dFpFood > 0 || dHscFood > 0 || dSupplies > 0;
+      const hasDayRow = foodByDay[dayYmd] && typeof foodByDay[dayYmd] === 'object';
       row += `<td class="split">${money(combRev)}</td><td>${money(combLab)}</td><td class="${cp==null?'':pcls}">${pct(cp)}</td>`
-        + (hasDayFood ? foodBlock(dFpFood, dHscFood, dFpRev, dHscRev, combRev, combLab, { supplies: dSupplies }) : `<td class="split">—</td><td>—</td><td>—</td><td>—</td><td class="split">—</td><td>—</td><td class="split">—</td><td class="supply">—</td>`)
+        + (hasDayRow ? foodBlock(dFpFood, dHscFood, dFpRev, dHscRev, combRev, combLab, { supplies: dSupplies }) : `<td class="split">—</td><td>—</td><td>—</td><td>—</td><td class="split">—</td><td>—</td><td class="split">—</td><td class="supply">—</td>`)
         + `</tr>`;
       if (viewGrain !== 'weekly') html += row;
       weekCombRev += combRev; weekCombLab += combLab;
+      if (hasDayRow) {
+        weekDaysPosted += 1;
+        weekFpFood += dFpFood;
+        weekHscFood += dHscFood;
+        weekSupplies += dSupplies;
+      }
     }
     let tot = `<tr class="week-tot"><td class="left sticky">Weekly totals · Wk ${wi+1}</td>`;
     weekAcc.forEach((w, oi) => {
@@ -801,12 +900,19 @@ function renderSummary() {
     const wp = weekCombRev > 0 ? weekCombLab / weekCombRev : null;
     const wpcls = (wp != null && wp > 0.35) ? 'pct-hi' : 'pct-ok';
     const wkKey = ymd(monday);
-    const fe = foodEntry(wkKey);
+    const pulled = foodEntry(wkKey);
+    // Sum the seven daily P&Ls only when every day in the week is posted.
+    // A 14-day lookback used to mark the week "has food" off one leftover
+    // invoice day and throw out the MarginEdge Monday total.
+    const weekComplete = weekDaysPosted === 7;
+    const fe = weekComplete
+      ? { fp: Math.round(weekFpFood * 100) / 100, hsc: Math.round(weekHscFood * 100) / 100, supplies: Math.round(weekSupplies * 100) / 100 }
+      : pulled;
     const fpIdx = outlets.findIndex(o => o.id === 'fp');
     const fpRev = fpIdx >= 0 ? weekAcc[fpIdx].totalRev : 0;
     const hscRev = weekAcc.reduce((s, w, i) => s + ((outlets[i].id !== 'fp' && !outlets[i].hotel) ? w.totalRev : 0), 0);
     tot += `<td class="split">${money(weekCombRev)}</td><td>${money(weekCombLab)}</td><td class="${wp==null?'':wpcls}">${pct(wp)}</td>`
-      + foodBlock(fe.fp, fe.hsc, fpRev, hscRev, weekCombRev, weekCombLab, { input: true, key: wkKey, supplies: fe.supplies });
+      + foodBlock(fe.fp, fe.hsc, fpRev, hscRev, weekCombRev, weekCombLab, weekComplete ? { supplies: fe.supplies } : { input: true, key: wkKey, supplies: fe.supplies });
     tot += `</tr>`;
     html += tot;
     periodAcc.combRev += weekCombRev; periodAcc.combLab += weekCombLab;
@@ -862,6 +968,7 @@ function renderSummary() {
 }
 
 function render() {
+  applyYearTheme();
   fillPeriodSelect();
   document.getElementById('grainDaily').classList.toggle('active', viewGrain === 'daily');
   document.getElementById('grainWeekly').classList.toggle('active', viewGrain === 'weekly');
@@ -937,6 +1044,9 @@ async function loadAll() {
     const lg = await kvGet(LOG_NS);
     changeLog = Array.isArray(lg.entries) ? lg.entries : [];
   } catch (e) { changeLog = changeLog || []; }
+  try {
+    giftPtd = await kvGet('hsc-gift-ptd');
+  } catch (e) { giftPtd = giftPtd || null; }
   document.getElementById('status').textContent = 'Live from KV';
   render();
 }
@@ -946,6 +1056,7 @@ async function loadAll() {
   viewYear = cur.year;
   viewPeriod = cur.period;
   viewTab = 'summary';
+  applyYearTheme();
   loadAll();
 })();
 </script>
