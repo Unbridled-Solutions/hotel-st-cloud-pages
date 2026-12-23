@@ -238,8 +238,6 @@ footer span { color: var(--gold); font-weight: 600; }
   <div class="header-right">
 
     <button class="hdr-btn" onclick="window.print()">⎙ Print</button>
-    <button class="hdr-btn" id="saveBtnHdr" onclick="saveLocal()" style="border-color:var(--gold);color:var(--gold)">💾 Save</button>
-    <button class="hdr-btn primary" onclick="submitSchedule()">Save to History →</button>
     <button class="hdr-btn" id="approveBtnHdr" style="display:none!important;border-color:var(--green);color:var(--green)" onclick="approveSchedule()">Approve ✓</button>
     <button class="hdr-btn" id="unlockBtnHdr" style="display:none!important;border-color:var(--gold);color:var(--gold)" onclick="unlockWeek()">🔓 Unlock</button>
   </div>
@@ -257,7 +255,6 @@ footer span { color: var(--gold); font-weight: 600; }
   <span class="week-display" id="weekDisplay">Select a week</span>
   <span class="wk-chip" id="wkChip" style="display:none"></span>
   <span class="period-chip" id="periodChip" style="display:none"></span>
-  <div class="submit-badge" id="submitBadge" style="display:none">✓ Submitted</div>
 </div>
 
 <div class="status-banner" id="statusBanner"></div>
@@ -349,23 +346,10 @@ footer span { color: var(--gold); font-weight: 600; }
 
 <div class="week-summary" id="weekSummary"></div>
 
-<div class="submit-section">
-  <div class="submit-left">
-    <h3>Ready to submit?</h3>
-    <p>Closed weeks update on their own. This button writes the week you are looking at into the running history.</p>
-  </div>
-  <div class="submit-right">
-    <button class="sub-btn save" onclick="saveLocal()">💾 Save Draft</button>
-    <button class="sub-btn submit" onclick="submitSchedule()">Save to History →</button>
-    <button class="sub-btn approve" id="approveBtn" onclick="approveSchedule()" style="display:none">Approve ✓</button>
-  </div>
-</div>
-
 <!-- 52-WEEK HISTORY -->
 <div class="history-section">
   <div class="history-header">
     <div class="history-title">📅 52-Week Running History</div>
-    <button class="history-clear" onclick="clearHistory()">Clear History</button>
   </div>
   <div class="hist-table-wrap">
     <table class="hist-table">
@@ -1288,7 +1272,7 @@ function loadWeek(key) {
     const pc = document.getElementById(`pct-${di}`);
     if (pc) pc.value = [32,32,32,32,32,32,32][di];
   }
-  document.getElementById('submitBadge').style.display = 'none';
+  const _sb0 = document.getElementById('submitBadge'); if (_sb0) _sb0.style.display = 'none';
 
   // Stash values that need to be restored AFTER buildTable() recreates the tfoot DOM
   let _pcts=null, _revs=null, _hrlyacts=null, _mgmtacts=null, _actrevs=null, _evtrevs=null;
@@ -1306,7 +1290,7 @@ function loadWeek(key) {
         Object.keys(data.state[pi]).forEach(di => { state[pi][di] = data.state[pi][di]; });
       });
       const hist = JSON.parse(localStorage.getItem('socc-history') || '[]');
-      if (hist.some(h => h.weekStart === data.week)) document.getElementById('submitBadge').style.display = 'inline-block';
+      // submit badge removed — history auto-fills
     } catch(e) {}
   }
 
@@ -1421,7 +1405,7 @@ function submitSchedule() {
   // Keep last 52 weeks
   localStorage.setItem('socc-history', JSON.stringify(filtered.slice(0, 52)));
 
-  document.getElementById('submitBadge').style.display = 'inline-block';
+  const _sb1 = document.getElementById('submitBadge'); if (_sb1) _sb1.style.display = 'inline-block';
   const btn  = document.getElementById('approveBtn');
   const btnH = document.getElementById('approveBtnHdr');
   if (btn) btn.style.display = 'none';
