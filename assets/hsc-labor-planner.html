@@ -235,9 +235,9 @@ footer span { color: var(--gold); font-weight: 600; }
 
     <button class="hdr-btn" onclick="window.print()">⎙ Print</button>
     <span id="saveStatus" class="hdr-btn" style="border:none;color:var(--muted);cursor:default;letter-spacing:1px">Cloud</span>
-    <button class="hdr-btn primary" onclick="submitSchedule()">Submit for Approval →</button>
-    <button class="hdr-btn" id="approveBtnHdr" style="display:none;border-color:var(--green);color:var(--green)" onclick="approveSchedule()">Approve ✓</button>
-    <button class="hdr-btn" id="unlockBtnHdr" style="display:none;border-color:var(--gold);color:var(--gold)" onclick="unlockWeek()">🔓 Unlock</button>
+    <button class="hdr-btn primary" onclick="submitSchedule()">Save to History →</button>
+    <button class="hdr-btn" id="approveBtnHdr" style="display:none!important;border-color:var(--green);color:var(--green)" onclick="approveSchedule()">Approve ✓</button>
+    <button class="hdr-btn" id="unlockBtnHdr" style="display:none!important;border-color:var(--gold);color:var(--gold)" onclick="unlockWeek()">🔓 Unlock</button>
   </div>
 </div>
 <div class="tabs">
@@ -370,11 +370,11 @@ footer span { color: var(--gold); font-weight: 600; }
 <div class="submit-section">
   <div class="submit-left">
     <h3>Ready to submit?</h3>
-    <p>Submitting saves this week to the 52-week running history below.</p>
+    <p>Closed weeks update on their own. This button writes the week you are looking at into the running history.</p>
   </div>
   <div class="submit-right">
-    <button class="sub-btn submit" onclick="submitSchedule()">Submit for Approval →</button>
-    <button class="sub-btn approve" id="approveBtn" onclick="approveSchedule()">Approve ✓</button>
+    <button class="sub-btn submit" onclick="submitSchedule()">Save to History →</button>
+    <button class="sub-btn approve" id="approveBtn" onclick="approveSchedule()" style="display:none">Approve ✓</button>
   </div>
 </div>
 
@@ -399,10 +399,9 @@ footer span { color: var(--gold); font-weight: 600; }
           <th>Actual Labor</th>
           <th>Actual Labor %</th>
           <th>Labor Variance</th>
-          <th>Status</th>
         </tr>
       </thead>
-      <tbody id="histBody"><tr><td colspan="12" class="hist-empty">No weeks submitted yet. Complete a schedule and click Submit for Approval to start tracking.</td></tr></tbody>
+      <tbody id="histBody"><tr><td colspan="11" class="hist-empty">Closed weeks fill in automatically.</td></tr></tbody>
     </table>
   </div>
 </div>
@@ -1294,23 +1293,12 @@ function loadWeek(key) {
   if (_occrooms)   { _occrooms.forEach((v, di)  => { const el = document.getElementById(`occpct-${di}`);      if (el && v) el.value = v; }); recalcOcc(); }
   if (_actrevs)    _actrevs.forEach((v, di)    => { const el = document.getElementById(`tot-actrev-${di}`);   if (el && v) el.value = v; });
   if (_bookedrevs) _bookedrevs.forEach((v, di) => { const el = document.getElementById(`bookedrev-${di}`);    if (el && v) el.value = v; });
-  // Lock if this week is approved; sync approve button state
-  (function() {
-    const wkStart = document.getElementById('weekStart').value;
-    const h = JSON.parse(localStorage.getItem('hsc-history') || '[]');
-    const entry = h.find(e => e.weekStart === wkStart);
-    const isApproved = !!(entry && entry.approved);
-    lockWeek(isApproved);
-    const btn  = document.getElementById('approveBtn');
-    const btnH = document.getElementById('approveBtnHdr');
-    if (isApproved) {
-      if (btn)  { btn.textContent = '✅ Approved'; btn.classList.add('approved'); btn.onclick = null; }
-      if (btnH) { btnH.textContent = '✅ Approved'; btnH.style.display='inline-block'; btnH.style.background='#1a4a2e'; btnH.style.color='#4cca80'; btnH.onclick = null; }
-    } else {
-      if (btn)  { btn.textContent = 'Approve ✓'; btn.classList.remove('approved'); btn.onclick = approveSchedule; }
-      if (btnH) { btnH.style.display='none'; btnH.textContent = 'Approve ✓'; btnH.style.background=''; btnH.style.color='var(--green)'; btnH.onclick = approveSchedule; }
-    }
-  })();
+  // Stan 23 Dec 2026: no approval lock. Closed weeks auto-update history.
+  lockWeek(false);
+  const btn  = document.getElementById('approveBtn');
+  const btnH = document.getElementById('approveBtnHdr');
+  if (btn) btn.style.display = 'none';
+  if (btnH) btnH.style.display = 'none';
   updateSchedToggle();
 }
 
@@ -1360,20 +1348,12 @@ function submitSchedule() {
   localStorage.setItem('hsc-history', JSON.stringify(filtered.slice(0, 52)));
 
   document.getElementById('submitBadge').style.display = 'inline-block';
-  // Show Approve button
   const btn  = document.getElementById('approveBtn');
   const btnH = document.getElementById('approveBtnHdr');
-  const HIST_KEY = 'hsc-history';
-  const curHist = JSON.parse(localStorage.getItem(HIST_KEY) || '[]');
-  const curEntry = curHist.find(h => h.weekStart === weekStart);
-  if (curEntry?.approved) {
-    if (btn)  { btn.textContent = '✅ Approved'; btn.classList.add('approved'); btn.onclick = null; }
-    if (btnH) { btnH.textContent = '✅ Approved'; btnH.style.display='inline-block'; btnH.style.background='#1a4a2e'; btnH.style.color='#4cca80'; btnH.onclick = null; }
-  } else {
-    if (btn)  { btn.style.display = 'inline-block'; btn.textContent = 'Approve ✓'; btn.classList.remove('approved'); btn.onclick = approveSchedule; }
-    if (btnH) { btnH.style.display = 'inline-block'; btnH.textContent = 'Approve ✓'; btnH.style.background=''; btnH.style.color='var(--green)'; btnH.onclick = approveSchedule; }
-  }
-  showBanner(`✅ Schedule for ${weekDisplay} submitted and saved to 52-week history.`);
+  if (btn) btn.style.display = 'none';
+  if (btnH) btnH.style.display = 'none';
+  lockWeek(false);
+  showBanner(`✅ ${weekDisplay} saved to 52-week history.`);
   renderHistory();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -1381,6 +1361,7 @@ function submitSchedule() {
 
 // ── WEEK LOCK (approved weeks are read-only) ─────────────────────────────
 function lockWeek(lock) {
+  lock = false; // Stan 23 Dec 2026: no read-only approve lock
   document.body.classList.toggle('week-locked', lock);
   // Disable/enable all inputs in the schedule table
   document.querySelectorAll(
@@ -1427,6 +1408,7 @@ function unlockWeek() {
 }
 
 function approveSchedule() {
+  return; // Stan 23 Dec 2026: no approval process
   const pin = prompt('Enter approval PIN:');
   if (pin !== '5476') { alert('Incorrect PIN.'); return; }
   const weekStart = document.getElementById('weekStart').value;
@@ -1476,13 +1458,133 @@ function histRowClass(h, next) {
   return '';
 }
 
+
+function lastCompleteMonday(now) {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const dow = d.getDay();
+  const toMon = (dow === 0) ? -6 : 1 - dow;
+  d.setDate(d.getDate() + toMon);
+  // Current week is open until that Sunday has passed. Cutoff = prior Monday.
+  d.setDate(d.getDate() - 7);
+  return d;
+}
+function fyPeriodOfMonday(mon) {
+  const p1 = new Date(2025, 11, 29); // 2026 P1
+  const p1_27 = new Date(2026, 11, 28);
+  let start = p1, year = 2026;
+  if (mon >= p1_27) { start = p1_27; year = 2027; }
+  const days = Math.round((mon - start) / 86400000);
+  const idx = Math.floor(days / 7);
+  const period = Math.min(13, Math.floor(idx / 4) + 1);
+  const wk = (idx % 4) + 1;
+  return { year, period, wk, isoLabel: 'Wk ' + (idx + 1), periodLabel: 'Period ' + period + ' · Week ' + wk };
+}
+function sumArr(a) {
+  if (!Array.isArray(a)) return 0;
+  let s = 0;
+  for (const v of a) { const n = parseFloat(v); if (n) s += n; }
+  return s;
+}
+function dayList(a) {
+  return Array.from({length:7}, (_, di) => {
+    if (!Array.isArray(a) || a[di] == null || a[di] === '') return null;
+    const n = parseFloat(a[di]);
+    return n ? n : null;
+  });
+}
+function taxForMonday(mon) {
+  const p = fyPeriodOfMonday(mon).period;
+  return p >= 8 ? 0.13 : 0.11;
+}
+function weekHasPosted(w) {
+  if (!w || typeof w !== 'object') return false;
+  const rest = sumArr(w.bookedrevs) || sumArr(w.actrevs);
+  const evt = sumArr(w.evtrevs);
+  const hrly = sumArr(w.hrlyacts);
+  const mgmt = sumArr(w.mgmtacts);
+  return !!(rest || evt || hrly || mgmt);
+}
+function histRowFromWeek(weekStart, w, prev) {
+  const mon = new Date(weekStart + 'T00:00:00');
+  const end = new Date(mon); end.setDate(mon.getDate() + 6);
+  const meta = fyPeriodOfMonday(mon);
+  const tax = taxForMonday(mon);
+  const revs = dayList(w.revs);
+  const act = dayList(w.bookedrevs && w.bookedrevs.some(x => parseFloat(x)) ? w.bookedrevs : w.actrevs);
+  const evtDays = dayList(w.evtrevs);
+  const rest = sumArr(w.bookedrevs && w.bookedrevs.some(x => parseFloat(x)) ? w.bookedrevs : w.actrevs);
+  const evt = 0;
+  const actRev = rest + evt;
+  const hrly = sumArr(w.hrlyacts);
+  const mgmt = sumArr(w.mgmtacts);
+  const actual = (hrly || mgmt) ? (hrly + mgmt) * (1 + tax) : null;
+  const rev = sumArr(w.revs);
+  const budget = (prev && prev.budget) ? prev.budget : null;
+  const weekDisplay = MONTHS[mon.getMonth()] + ' ' + mon.getDate() + ' – ' + MONTHS[end.getMonth()] + ' ' + end.getDate() + ', ' + end.getFullYear();
+  if (prev && prev.weekStart) {
+    const row = Object.assign({}, prev);
+    row.rev = rev;
+    row.actRev = actRev || null;
+    row.evtRev = evt || null;
+    row.actual = actual;
+    row.actRevByDay = act;
+    row.restRevByDay = act;
+    row.revByDay = revs;
+    row.revVariance = (actRev && rev) ? +(actRev - rev).toFixed(0) : (prev.revVariance != null ? prev.revVariance : null);
+    if (row.budget != null && actual != null) row.variance = +(actual - row.budget).toFixed(0);
+    row.actPct = (actual && actRev) ? +(actual / actRev * 100).toFixed(1) : prev.actPct || null;
+    delete row.approved;
+    return row;
+  }
+  const row = {
+    weekStart,
+    weekDisplay,
+    isoWk: meta.isoLabel,
+    period: meta.periodLabel,
+    rev,
+    budget: budget,
+    actRev: actRev || null,
+    evtRev: evt || null,
+    actual,
+    actRevByDay: act,
+    restRevByDay: act,
+    revByDay: revs,
+    revVariance: (actRev && rev) ? +(actRev - rev).toFixed(0) : null,
+    pct: (rev && budget) ? +(budget / rev * 100).toFixed(1) : null,
+    actPct: (actual && actRev) ? +(actual / actRev * 100).toFixed(1) : null,
+    variance: (actual && budget) ? +(actual - budget).toFixed(0) : null,
+  };
+  return row;
+}
+function syncClosedHistory() {
+  const cutoff = lastCompleteMonday(new Date());
+  const cutoffKey = cutoff.getFullYear() + '-' + String(cutoff.getMonth()+1).padStart(2,'0') + '-' + String(cutoff.getDate()).padStart(2,'0');
+  const src = (_cloudData && Array.isArray(_cloudData['hsc-history'])) ? _cloudData['hsc-history'] : JSON.parse(localStorage.getItem('hsc-history') || '[]');
+  const by = {};
+  src.forEach(e => { if (e && e.weekStart) by[e.weekStart] = e; });
+  const prefix = 'hsc-wk-';
+  const data = _cloudData || {};
+  Object.keys(data).forEach(k => {
+    if (!k.startsWith(prefix)) return;
+    const weekStart = k.slice(prefix.length);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) return;
+    if (weekStart > cutoffKey) return;
+    const w = data[k];
+    if (!weekHasPosted(w)) return;
+    by[weekStart] = histRowFromWeek(weekStart, w, by[weekStart]);
+  });
+  const next = Object.keys(by).sort((a,b) => b.localeCompare(a)).map(k => by[k]).slice(0, 52);
+  localStorage.setItem('hsc-history', JSON.stringify(next));
+  if (_cloudData) _cloudData['hsc-history'] = next;
+}
+
 function renderHistory() {
   const hist = (_cloudData && Array.isArray(_cloudData['hsc-history']))
     ? _cloudData['hsc-history']
     : JSON.parse(localStorage.getItem('hsc-history') || '[]');
   const tbody = document.getElementById('histBody');
   if (!hist.length) {
-    tbody.innerHTML = `<tr><td colspan="12" class="hist-empty">No weeks submitted yet.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11" class="hist-empty">No closed weeks in history yet.</td></tr>`;
     return;
   }
   const fmt = v => v != null ? `$${Math.round(v).toLocaleString()}` : '—';
@@ -1505,7 +1607,7 @@ function renderHistory() {
       : (h.variance != null ? h.variance : null);
     const rowCls = histRowClass(h, sorted[i + 1]);
     return `
-    <tr class="${rowCls}" style="${h.approved ? 'background:rgba(76,202,128,0.06);' : ''}">
+    <tr class="${rowCls}">
       <td><span class="hist-period">${h.period || '—'}</span><br><span class="hist-week">${h.isoWk || ''}</span></td>
       <td style="text-align:left;color:var(--text)">${h.weekDisplay || h.weekStart}</td>
       <td style="color:var(--gold)">${fmt(h.rev)}</td>
@@ -1517,7 +1619,6 @@ function renderHistory() {
       <td style="color:var(--orange)">${fmt(h.actual)}</td>
       <td ${pctClass(actLaborPct)}>${fmtPct(actLaborPct)}</td>
       <td ${labVarClass(labVar)}>${fmtVar(labVar)}</td>
-      <td>${h.approved ? '<span style="font-size:10px;font-weight:700;letter-spacing:1px;color:#4cca80;background:rgba(76,202,128,0.15);padding:2px 7px;border-radius:3px;border:1px solid rgba(76,202,128,0.4)">✓ APPROVED</span>' : '<span style="font-size:10px;color:var(--muted)">Pending</span>'}</td>
     </tr>`;
   }).join('');
 }
@@ -1579,7 +1680,7 @@ buildTable();
     setCurrentWeek();
   }
 })();
-cloudPull().then(() => { setCurrentWeek(); applyRoster(); loadWeek(currentWeekKey()); recalc(); recalcOcc(); renderHistory(); fetchLyoy(); _pageLoading = false; });
+cloudPull().then(() => { if (!(new URLSearchParams(window.location.search).get('week'))) setCurrentWeek(); applyRoster(); try { syncClosedHistory(); } catch(e) { console.error('syncClosedHistory:', e); } loadWeek(currentWeekKey()); recalc(); recalcOcc(); renderHistory(); fetchLyoy(); _pageLoading = false; });
 </script>
 </body>
 </html>
