@@ -7,7 +7,7 @@ Preserves all layout/styles — only updates data values, dates, and MC's Take.
 import sys
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 def fmt_num(n):
     return f"{int(n):,}"
@@ -61,15 +61,16 @@ def build_dashboard(data):
     SO_ID = "23843147683"
 
     def get_daily_series(cid, metric, n=7):
-        """Get ordered daily values for a campaign."""
-        if cid not in daily:
-            return [0] * 7
-        dates = sorted(daily[cid].keys())
-        vals = [daily[cid][d].get(metric, 0) for d in dates]
-        # Pad to 7
-        while len(vals) < 7:
-            vals.insert(0, 0)
-        return vals[-7:]
+        """Get ordered daily values for a campaign across the date range."""
+        start_dt = datetime.strptime(start, "%Y-%m-%d")
+        end_dt = datetime.strptime(end, "%Y-%m-%d")
+        days = []
+        d = start_dt
+        while d <= end_dt:
+            days.append(d.strftime("%Y-%m-%d"))
+            d += timedelta(days=1)
+        camp_daily = daily.get(cid, {})
+        return [camp_daily.get(day, {}).get(metric, 0) for day in days]
 
     # Get date labels for spark labels
     start_lbl = start_disp
@@ -172,7 +173,7 @@ def build_dashboard(data):
         )
     if p['conversions'] > 0:
         port_comment += f"Portfolio CPA at {fmt_dollars(port_cpa)}. "
-    port_comment += f"LP carries {int(lp['conversions'])} of {int(p['conversions'])} conversions. Dashboard updated {start_lbl}–{end_lbl}, 2026."
+    port_comment += f"LP carries {int(lp['conversions'])} of {int(p['conversions'])} conversions. Dashboard updated {start_lbl}–{end_lbl}."
 
     # Build search terms rows
     terms_rows_budget = ""
@@ -668,7 +669,7 @@ def build_dashboard(data):
 <header>
   <div class="eyebrow">Hotel St. Cloud · Google Ads</div>
   <h1>Campaign Dashboard</h1>
-  <div class="subtitle">Rolling 7-Day Performance &nbsp;·&nbsp; {start_lbl} – {end_lbl}, 2026</div>
+  <div class="subtitle">Rolling 7-Day Performance &nbsp;·&nbsp; {start_lbl} – {end_lbl}</div>
   <div class="timestamp">Data pulled: <span>{pull_time}</span></div>
 </header>
 
